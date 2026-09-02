@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import User from '../models/User';
 
 const router = Router();
@@ -38,48 +39,50 @@ router.post('/register', async (req: Request, res: Response) => {
     const avatarColor = colors[Math.floor(Math.random() * colors.length)];
     const passwordHash = await bcrypt.hash(password, 10);
 
-    // Try MongoDB Atlas
-    try {
-      const safePattern = new RegExp(`^${escapeRegex(cleanUsername)}$`, 'i');
-      const existingUser = await User.findOne({ username: { $regex: safePattern } });
-      if (existingUser) {
-        return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
+    // Try MongoDB Atlas if connected
+    if (mongoose.connection.readyState === 1) {
+      try {
+        const safePattern = new RegExp(`^${escapeRegex(cleanUsername)}$`, 'i');
+        const existingUser = await User.findOne({ username: { $regex: safePattern } });
+        if (existingUser) {
+          return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
+        }
+
+        const newUser = await User.create({
+          username: cleanUsername,
+          password: passwordHash,
+          avatarColor
+        });
+
+        const token = jwt.sign({ username: newUser.username }, JWT_SECRET, { expiresIn: '7d' });
+        return res.status(201).json({
+          message: `Account created! Welcome @${newUser.username} 🎉`,
+          token,
+          user: { username: newUser.username, avatarColor: newUser.avatarColor }
+        });
+      } catch (dbErr: any) {
+        if (dbErr.code === 11000) {
+          return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
+        }
+        // If DB operation fails, fall through to in-memory fallback
       }
-
-      const newUser = await User.create({
-        username: cleanUsername,
-        password: passwordHash,
-        avatarColor
-      });
-
-      const token = jwt.sign({ username: newUser.username }, JWT_SECRET, { expiresIn: '7d' });
-      return res.status(201).json({
-        message: `Account created! Welcome @${newUser.username} 🎉`,
-        token,
-        user: { username: newUser.username, avatarColor: newUser.avatarColor }
-      });
-    } catch (dbErr: any) {
-      // If duplicate key error from MongoDB
-      if (dbErr.code === 11000) {
-        return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
-      }
-
-      // Fallback in-memory store if DB is unreachable
-      const exists = inMemoryUsers.find(u => u.username.toLowerCase() === cleanUsername.toLowerCase());
-      if (exists) {
-        return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
-      }
-
-      const memUser = { username: cleanUsername, passwordHash, avatarColor };
-      inMemoryUsers.push(memUser);
-
-      const token = jwt.sign({ username: cleanUsername }, JWT_SECRET, { expiresIn: '7d' });
-      return res.status(201).json({
-        message: `Account created! Welcome @${cleanUsername} 🎉`,
-        token,
-        user: { username: cleanUsername, avatarColor }
-      });
     }
+
+    // Fallback in-memory store if DB is unreachable or disconnected
+    const exists = inMemoryUsers.find(u => u.username.toLowerCase() === cleanUsername.toLowerCase());
+    if (exists) {
+      return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
+    }
+
+    const memUser = { username: cleanUsername, passwordHash, avatarColor };
+    inMemoryUsers.push(memUser);
+
+    const token = jwt.sign({ username: cleanUsername }, JWT_SECRET, { expiresIn: '7d' });
+    return res.status(201).json({
+      message: `Account created! Welcome @${cleanUsername} 🎉`,
+      token,
+      user: { username: cleanUsername, avatarColor }
+    });
   } catch (error: any) {
     return res.status(500).json({ message: 'Registration failed: ' + error.message });
   }
@@ -95,47 +98,50 @@ router.post('/login', async (req: Request, res: Response) => {
       return res.status(400).json({ message: 'Please provide both username and password.' });
     }
 
-    // Try MongoDB Atlas
-    try {
-      const safePattern = new RegExp(`^${escapeRegex(cleanUsername)}$`, 'i');
-      const user = await User.findOne({ username: { $regex: safePattern } });
-      if (!user) {
-        return res.status(400).json({ message: 'User not found. Please register an account.' });
-      }
+    // Try MongoDB Atlas if connected
+    if (mongoose.connection.readyState === 1) {
+      try {
+        const safePattern = new RegExp(`^${escapeRegex(cleanUsername)}$`, 'i');
+        const user = await User.findOne({ username: { $regex: safePattern } });
+        if (user) {
+          const isMatch = await bcrypt.compare(password, user.password);
+          if (!isMatch) {
+            return res.status(400).json({ message: 'Incorrect password.' });
+          }
 
-      const isMatch = await bcrypt.compare(password, user.password);
-      if (!isMatch) {
-        return res.status(400).json({ message: 'Incorrect password.' });
+          const token = jwt.sign({ username: user.username }, JWT_SECRET, { expiresIn: '7d' });
+          return res.json({
+            message: `Welcome back, @${user.username}! 👋`,
+            token,
+            user: { username: user.username, avatarColor: user.avatarColor }
+          });
+        }
+      } catch (dbErr) {
+        // Fall through to in-memory fallback
       }
-
-      const token = jwt.sign({ username: user.username }, JWT_SECRET, { expiresIn: '7d' });
-      return res.json({
-        message: `Welcome back, @${user.username}! 👋`,
-        token,
-        user: { username: user.username, avatarColor: user.avatarColor }
-      });
-    } catch (dbErr) {
-      // Fallback in-memory check
-      const memUser = inMemoryUsers.find(u => u.username.toLowerCase() === cleanUsername.toLowerCase());
-      if (!memUser) {
-        return res.status(400).json({ message: 'User not found. Please register an account.' });
-      }
-
-      const isMatch = await bcrypt.compare(password, memUser.passwordHash);
-      if (!isMatch) {
-        return res.status(400).json({ message: 'Incorrect password.' });
-      }
-
-      const token = jwt.sign({ username: memUser.username }, JWT_SECRET, { expiresIn: '7d' });
-      return res.json({
-        message: `Welcome back, @${memUser.username}! 👋`,
-        token,
-        user: { username: memUser.username, avatarColor: memUser.avatarColor }
-      });
     }
+
+    // Fallback in-memory check
+    const memUser = inMemoryUsers.find(u => u.username.toLowerCase() === cleanUsername.toLowerCase());
+    if (!memUser) {
+      return res.status(400).json({ message: 'User not found. Please register an account.' });
+    }
+
+    const isMatch = await bcrypt.compare(password, memUser.passwordHash);
+    if (!isMatch) {
+      return res.status(400).json({ message: 'Incorrect password.' });
+    }
+
+    const token = jwt.sign({ username: memUser.username }, JWT_SECRET, { expiresIn: '7d' });
+    return res.json({
+      message: `Welcome back, @${memUser.username}! 👋`,
+      token,
+      user: { username: memUser.username, avatarColor: memUser.avatarColor }
+    });
   } catch (error: any) {
     return res.status(500).json({ message: 'Login failed: ' + error.message });
   }
 });
 
 export default router;
+
