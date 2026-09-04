@@ -152,9 +152,10 @@ export const authApi = {
       }
       return res.data;
     } catch (err: any) {
-      if (!err.response) {
-        // Backend API unreachable fallback: create local user account
-        console.warn('Backend API unreachable, activating local registration fallback.');
+      const isServerUnavailable = !err.response || err.response.status >= 500 || err.response.status === 404 || err.code === 'ERR_NETWORK';
+      if (isServerUnavailable) {
+        // Backend API unreachable or server error fallback: create local user account
+        console.warn('Backend API unreachable or returned server error, activating local registration fallback.');
         const cleanUsername = username?.trim();
         if (!cleanUsername || cleanUsername.length < 3) {
           throw new Error('Username must be at least 3 characters long.');
@@ -167,7 +168,12 @@ export const authApi = {
         }
         const colors = ['#10b981', '#06b6d4', '#f59e0b', '#ec4899', '#8b5cf6', '#3b82f6'];
         const avatarColor = colors[Math.floor(Math.random() * colors.length)];
-        const savedUsers: any[] = JSON.parse(localStorage.getItem('fauna_users') || '[]');
+        let savedUsers: any[] = [];
+        try {
+          savedUsers = JSON.parse(localStorage.getItem('fauna_users') || '[]');
+        } catch {
+          savedUsers = [];
+        }
         if (savedUsers.some((u: any) => u.username?.toLowerCase() === cleanUsername.toLowerCase())) {
           throw new Error('Username is already taken. Please choose another.');
         }
@@ -182,7 +188,7 @@ export const authApi = {
           user: { username: cleanUsername, avatarColor }
         };
       }
-      throw new Error(err.response?.data?.message || 'Registration failed. Please try again.');
+      throw new Error(err.response?.data?.message || err.message || 'Registration failed. Please try again.');
     }
   },
 
@@ -194,8 +200,9 @@ export const authApi = {
       }
       return res.data;
     } catch (err: any) {
-      if (!err.response) {
-        // Backend API unreachable fallback: check local user account
+      const isServerUnavailable = !err.response || err.response.status >= 500 || err.response.status === 404 || err.code === 'ERR_NETWORK';
+      if (isServerUnavailable) {
+        // Backend API unreachable or server error fallback: check local user account
         console.warn('Backend API unreachable, checking local credentials fallback.');
         const cleanUsername = username?.trim();
         if (cleanUsername === 'demo_user' && password === 'password123') {
@@ -204,7 +211,12 @@ export const authApi = {
           localStorage.setItem('fauna_jwt_token', dummyToken);
           return { message: 'Welcome back, @demo_user! 👋', token: dummyToken, user };
         }
-        const savedUsers: any[] = JSON.parse(localStorage.getItem('fauna_users') || '[]');
+        let savedUsers: any[] = [];
+        try {
+          savedUsers = JSON.parse(localStorage.getItem('fauna_users') || '[]');
+        } catch {
+          savedUsers = [];
+        }
         const found = savedUsers.find((u: any) => u.username?.toLowerCase() === cleanUsername?.toLowerCase() && u.password === password);
         if (found) {
           const user = { username: found.username, avatarColor: found.avatarColor };
@@ -214,7 +226,7 @@ export const authApi = {
         }
         throw new Error('Incorrect password or user not found.');
       }
-      throw new Error(err.response?.data?.message || 'Invalid username or password.');
+      throw new Error(err.response?.data?.message || err.message || 'Invalid username or password.');
     }
   }
 };
@@ -267,7 +279,8 @@ export const commentsApi = {
       const res = await api.post<Comment>(`/animals/${animalId}/comments`, payload);
       return res.data;
     } catch (err: any) {
-      if (!err.response) {
+      const isServerUnavailable = !err.response || err.response.status >= 500 || err.response.status === 404 || err.code === 'ERR_NETWORK';
+      if (isServerUnavailable) {
         console.warn('Backend API unreachable, using local comment fallback.');
         const storedUser = typeof window !== 'undefined' ? localStorage.getItem('fauna_current_user') : null;
         const currentUsername = storedUser ? JSON.parse(storedUser).username : 'Anonymous';

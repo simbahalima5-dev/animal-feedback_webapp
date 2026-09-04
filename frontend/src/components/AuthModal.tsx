@@ -47,7 +47,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setErrorMsg('');
 
     if (mode === 'login') {
-      const res = await login(username, password);
+      const cleanUsername = username.trim();
+      if (!cleanUsername || !password) {
+        setErrorMsg('Please enter both username and password.');
+        return;
+      }
+      const res = await login(cleanUsername, password);
       if (res.success) {
         onShowToast(res.message, 'success');
         onClose();
@@ -56,7 +61,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setErrorMsg(res.message);
       }
     } else {
-      const res = await register(username, password, confirmPassword);
+      const cleanUsername = username.trim();
+      if (!cleanUsername || cleanUsername.length < 3) {
+        setErrorMsg('Username must be at least 3 characters long.');
+        return;
+      }
+      if (!password || password.length < 4) {
+        setErrorMsg('Password must be at least 4 characters long.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMsg('Passwords do not match!');
+        return;
+      }
+
+      const res = await register(cleanUsername, password, confirmPassword);
       if (res.success) {
         onShowToast(res.message, 'success');
         onClose();

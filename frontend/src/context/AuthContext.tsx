@@ -35,7 +35,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       localStorage.setItem('fauna_current_user', JSON.stringify(user));
       return { success: true, message: res.message || `Welcome back, @${username}!` };
     } catch (err: any) {
-      return { success: false, message: err.message || 'Login failed.' };
+      const msg = typeof err === 'string' ? err : err?.message || 'Login failed. Please check your credentials.';
+      return { success: false, message: msg };
     }
   };
 
@@ -47,7 +48,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       localStorage.setItem('fauna_current_user', JSON.stringify(user));
       return { success: true, message: res.message || `Account created! Welcome @${username} 🎉` };
     } catch (err: any) {
-      return { success: false, message: err.message || 'Registration failed.' };
+      const msg = typeof err === 'string' ? err : err?.message || 'Registration failed. Please check your details.';
+      return { success: false, message: msg };
     }
   };
 
