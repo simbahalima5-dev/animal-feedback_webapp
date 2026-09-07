@@ -27,8 +27,8 @@ export const AuthProvider = ({ children }) => {
   }, [currentUser]);
 
   // Register Handler
-  const register = (username, password, confirmPassword) => {
-    const cleanUsername = username.trim();
+  const register = async (username, password, confirmPassword) => {
+    const cleanUsername = username?.trim();
     if (!cleanUsername) {
       return { success: false, message: 'Username cannot be empty.' };
     }
@@ -41,54 +41,105 @@ export const AuthProvider = ({ children }) => {
     if (password.length < 4) {
       return { success: false, message: 'Password must be at least 4 characters long.' };
     }
-    if (password !== confirmPassword) {
+    if (confirmPassword !== undefined && password !== confirmPassword) {
       return { success: false, message: 'Passwords do not match!' };
     }
 
-    const existingUser = users.find(
-      u => u.username.toLowerCase() === cleanUsername.toLowerCase()
-    );
-    if (existingUser) {
-      return { success: false, message: 'Username is already taken. Please choose another.' };
-    }
-
-    // Avatar color generator based on username string
     const colors = ['#10b981', '#06b6d4', '#f59e0b', '#ec4899', '#8b5cf6', '#3b82f6'];
     const avatarColor = colors[Math.floor(Math.random() * colors.length)];
 
-    const newUser = {
-      username: cleanUsername,
-      password: password,
-      avatarColor: avatarColor,
-      joinedDate: new Date().toISOString().split('T')[0]
-    };
+    // Try backend API first
+    try {
+      const response = await fetch('http://127.0.0.1:5000/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUsername, password, confirmPassword })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Registration failed.' };
+      }
+      if (data.token) {
+        localStorage.setItem('fauna_jwt_token', data.token);
+      }
+      const newUser = data.user || {
+        username: cleanUsername,
+        password: password,
+        avatarColor: avatarColor,
+        joinedDate: new Date().toISOString().split('T')[0]
+      };
+      setUsers(prev => {
+        const filtered = prev.filter(u => u.username.toLowerCase() !== cleanUsername.toLowerCase());
+        return [...filtered, newUser];
+      });
+      setCurrentUser(newUser);
+      return { success: true, message: data.message || `Account created! Welcome, @${cleanUsername} 🎉` };
+    } catch (err) {
+      // Backend unavailable, fall back to local storage
+      const existingUser = users.find(
+        u => u.username.toLowerCase() === cleanUsername.toLowerCase()
+      );
+      if (existingUser) {
+        return { success: false, message: 'Username is already taken. Please sign in or choose another.' };
+      }
 
-    setUsers(prev => [...prev, newUser]);
-    setCurrentUser(newUser);
-    return { success: true, message: `Account created! Welcome, @${cleanUsername} 🎉` };
+      const newUser = {
+        username: cleanUsername,
+        password: password,
+        avatarColor: avatarColor,
+        joinedDate: new Date().toISOString().split('T')[0]
+      };
+
+      setUsers(prev => [...prev, newUser]);
+      setCurrentUser(newUser);
+      return { success: true, message: `Account created! Welcome, @${cleanUsername} 🎉` };
+    }
   };
 
   // Login Handler
-  const login = (username, password) => {
-    const cleanUsername = username.trim();
+  const login = async (username, password) => {
+    const cleanUsername = username?.trim();
     if (!cleanUsername || !password) {
       return { success: false, message: 'Please enter both username and password.' };
     }
 
-    const foundUser = users.find(
-      u => u.username.toLowerCase() === cleanUsername.toLowerCase()
-    );
+    // Try backend API first
+    try {
+      const response = await fetch('http://127.0.0.1:5000/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: cleanUsername, password })
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        return { success: false, message: data.message || 'Login failed.' };
+      }
+      if (data.token) {
+        localStorage.setItem('fauna_jwt_token', data.token);
+      }
+      const foundUser = data.user || {
+        username: cleanUsername,
+        avatarColor: '#10b981'
+      };
+      setCurrentUser(foundUser);
+      return { success: true, message: data.message || `Welcome back, @${foundUser.username}! 👋` };
+    } catch (err) {
+      // Backend unavailable, fall back to local store
+      const foundUser = users.find(
+        u => u.username.toLowerCase() === cleanUsername.toLowerCase()
+      );
 
-    if (!foundUser) {
-      return { success: false, message: 'User not found. Check username or register a new account.' };
+      if (!foundUser) {
+        return { success: false, message: 'User not found. Check username or register a new account.' };
+      }
+
+      if (foundUser.password !== password) {
+        return { success: false, message: 'Incorrect password. Please try again.' };
+      }
+
+      setCurrentUser(foundUser);
+      return { success: true, message: `Welcome back, @${foundUser.username}! 👋` };
     }
-
-    if (foundUser.password !== password) {
-      return { success: false, message: 'Incorrect password. Please try again.' };
-    }
-
-    setCurrentUser(foundUser);
-    return { success: true, message: `Welcome back, @${foundUser.username}! 👋` };
   };
 
   // Logout Handler

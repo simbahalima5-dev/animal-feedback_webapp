@@ -39,13 +39,22 @@ router.post('/register', async (req: Request, res: Response) => {
     const avatarColor = colors[Math.floor(Math.random() * colors.length)];
     const passwordHash = await bcrypt.hash(password, 10);
 
+    // If MongoDB is currently connecting (readyState === 2), wait briefly
+    if (mongoose.connection.readyState === 2) {
+      try {
+        await mongoose.connection.asPromise();
+      } catch (e) {
+        console.warn('Waiting for MongoDB connection timed out or failed, proceeding with fallback.');
+      }
+    }
+
     // Try MongoDB Atlas if connected
     if (mongoose.connection.readyState === 1) {
       try {
         const safePattern = new RegExp(`^${escapeRegex(cleanUsername)}$`, 'i');
         const existingUser = await User.findOne({ username: { $regex: safePattern } });
         if (existingUser) {
-          return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
+          return res.status(400).json({ message: 'Username is already taken. Please sign in or choose another.' });
         }
 
         const newUser = await User.create({
@@ -62,16 +71,19 @@ router.post('/register', async (req: Request, res: Response) => {
         });
       } catch (dbErr: any) {
         if (dbErr.code === 11000) {
-          return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
+          return res.status(400).json({ message: 'Username is already taken. Please sign in or choose another.' });
         }
-        // If DB operation fails, fall through to in-memory fallback
+        if (dbErr.name === 'ValidationError') {
+          return res.status(400).json({ message: dbErr.message });
+        }
+        console.error('MongoDB registration error, falling back to memory store:', dbErr.message);
       }
     }
 
     // Fallback in-memory store if DB is unreachable or disconnected
     const exists = inMemoryUsers.find(u => u.username.toLowerCase() === cleanUsername.toLowerCase());
     if (exists) {
-      return res.status(400).json({ message: 'Username is already taken. Please choose another.' });
+      return res.status(400).json({ message: 'Username is already taken. Please sign in or choose another.' });
     }
 
     const memUser = { username: cleanUsername, passwordHash, avatarColor };
@@ -84,7 +96,7 @@ router.post('/register', async (req: Request, res: Response) => {
       user: { username: cleanUsername, avatarColor }
     });
   } catch (error: any) {
-    return res.status(500).json({ message: 'Registration failed: ' + error.message });
+    return res.status(500).json({ message: 'Registration failed: ' + (error.message || 'Internal server error') });
   }
 });
 

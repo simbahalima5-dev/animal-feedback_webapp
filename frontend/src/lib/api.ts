@@ -145,27 +145,32 @@ const FALLBACK_COMMENTS: Comment[] = [
 // AUTH API
 export const authApi = {
   register: async (username: string, password: string, confirmPassword?: string): Promise<AuthResponse> => {
+    const cleanUsername = username?.trim();
+    if (!cleanUsername || cleanUsername.length < 3) {
+      throw new Error('Username must be at least 3 characters long.');
+    }
+    if (!password || password.length < 4) {
+      throw new Error('Password must be at least 4 characters long.');
+    }
+    if (confirmPassword !== undefined && password !== confirmPassword) {
+      throw new Error('Passwords do not match!');
+    }
+
     try {
-      const res = await api.post<AuthResponse>('/auth/register', { username, password, confirmPassword });
+      const res = await api.post<AuthResponse>('/auth/register', {
+        username: cleanUsername,
+        password,
+        confirmPassword
+      });
       if (res.data.token) {
         localStorage.setItem('fauna_jwt_token', res.data.token);
       }
       return res.data;
     } catch (err: any) {
-      const isServerUnavailable = !err.response || err.response.status >= 500 || err.response.status === 404 || err.code === 'ERR_NETWORK';
+      const isServerUnavailable = !err.response || err.response.status >= 500 || err.response.status === 404 || err.code === 'ERR_NETWORK' || err.code === 'ECONNREFUSED';
       if (isServerUnavailable) {
         // Backend API unreachable or server error fallback: create local user account
         console.warn('Backend API unreachable or returned server error, activating local registration fallback.');
-        const cleanUsername = username?.trim();
-        if (!cleanUsername || cleanUsername.length < 3) {
-          throw new Error('Username must be at least 3 characters long.');
-        }
-        if (!password || password.length < 4) {
-          throw new Error('Password must be at least 4 characters long.');
-        }
-        if (confirmPassword !== undefined && password !== confirmPassword) {
-          throw new Error('Passwords do not match!');
-        }
         const colors = ['#10b981', '#06b6d4', '#f59e0b', '#ec4899', '#8b5cf6', '#3b82f6'];
         const avatarColor = colors[Math.floor(Math.random() * colors.length)];
         let savedUsers: any[] = [];
@@ -175,7 +180,7 @@ export const authApi = {
           savedUsers = [];
         }
         if (savedUsers.some((u: any) => u.username?.toLowerCase() === cleanUsername.toLowerCase())) {
-          throw new Error('Username is already taken. Please choose another.');
+          throw new Error('Username is already taken. Please sign in or choose another.');
         }
         const newUser = { username: cleanUsername, password, avatarColor };
         savedUsers.push(newUser);
@@ -188,23 +193,30 @@ export const authApi = {
           user: { username: cleanUsername, avatarColor }
         };
       }
-      throw new Error(err.response?.data?.message || err.message || 'Registration failed. Please try again.');
+      const serverMsg = typeof err.response?.data === 'string'
+        ? err.response.data
+        : (err.response?.data?.message || err.response?.data?.error);
+      throw new Error(serverMsg || err.message || 'Registration failed. Please try again.');
     }
   },
 
   login: async (username: string, password: string): Promise<AuthResponse> => {
+    const cleanUsername = username?.trim();
+    if (!cleanUsername || !password) {
+      throw new Error('Please enter both username and password.');
+    }
+
     try {
-      const res = await api.post<AuthResponse>('/auth/login', { username, password });
+      const res = await api.post<AuthResponse>('/auth/login', { username: cleanUsername, password });
       if (res.data.token) {
         localStorage.setItem('fauna_jwt_token', res.data.token);
       }
       return res.data;
     } catch (err: any) {
-      const isServerUnavailable = !err.response || err.response.status >= 500 || err.response.status === 404 || err.code === 'ERR_NETWORK';
+      const isServerUnavailable = !err.response || err.response.status >= 500 || err.response.status === 404 || err.code === 'ERR_NETWORK' || err.code === 'ECONNREFUSED';
       if (isServerUnavailable) {
         // Backend API unreachable or server error fallback: check local user account
         console.warn('Backend API unreachable, checking local credentials fallback.');
-        const cleanUsername = username?.trim();
         if (cleanUsername === 'demo_user' && password === 'password123') {
           const user = { username: 'demo_user', avatarColor: '#10b981' };
           const dummyToken = 'local_jwt_' + Date.now();
@@ -224,9 +236,12 @@ export const authApi = {
           localStorage.setItem('fauna_jwt_token', dummyToken);
           return { message: `Welcome back, @${user.username}! 👋`, token: dummyToken, user };
         }
-        throw new Error('Incorrect password or user not found.');
+        throw new Error('Incorrect password or user not found. Please register or check details.');
       }
-      throw new Error(err.response?.data?.message || err.message || 'Invalid username or password.');
+      const serverMsg = typeof err.response?.data === 'string'
+        ? err.response.data
+        : (err.response?.data?.message || err.response?.data?.error);
+      throw new Error(serverMsg || err.message || 'Invalid username or password.');
     }
   }
 };
