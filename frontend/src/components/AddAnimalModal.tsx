@@ -101,10 +101,10 @@ export const AddAnimalModal: React.FC<AddAnimalModalProps> = ({
 
         <div style={{ marginBottom: '24px' }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', background: 'rgba(16, 185, 129, 0.15)', borderRadius: 'var(--radius-full)', color: '#34d399', fontSize: '0.8rem', fontWeight: 600, marginBottom: '8px' }}>
-            <Sparkles size={14} /> Cloudinary & MongoDB Powered
+            <Sparkles size={14} /> Add to Community
           </div>
           <h2 style={{ fontSize: '1.6rem', fontWeight: 700, margin: 0 }}>Add New Animal</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>Upload photo via Cloudinary SDK or pick preset.</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>Share a new species with the Animal Feedback Community.</p>
         </div>
 
         <form onSubmit={handleSubmit}>
@@ -149,7 +149,7 @@ export const AddAnimalModal: React.FC<AddAnimalModalProps> = ({
 
           {/* Cloudinary File Upload / Presets */}
           <div className="input-group">
-            <label className="input-label">Cloudinary Upload or Preset</label>
+            <label className="input-label">Animal Photo</label>
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '8px' }}>
               <label style={{ cursor: 'pointer', padding: '8px 16px', background: 'rgba(6, 182, 212, 0.15)', border: '1px solid rgba(6, 182, 212, 0.3)', borderRadius: 'var(--radius-sm)', color: '#22d3ee', fontSize: '0.85rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Upload size={16} /> Choose Image File
@@ -177,7 +177,7 @@ export const AddAnimalModal: React.FC<AddAnimalModalProps> = ({
           </div>
 
           <button type="submit" disabled={isSubmitting} className="btn btn-primary" style={{ width: '100%', padding: '12px', marginTop: '10px' }}>
-            <Plus size={18} /> {isSubmitting ? 'Uploading to Cloudinary...' : 'Publish Animal'}
+            <Plus size={18} /> {isSubmitting ? 'Publishing...' : 'Publish Animal'}
           </button>
         </form>
       </div>

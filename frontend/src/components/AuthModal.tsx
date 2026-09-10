@@ -86,11 +86,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const fillDemoAccount = () => {
-    setUsername('demo_user');
-    setPassword('password123');
-    setErrorMsg('');
-  };
 
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -112,7 +107,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         <div style={{ textAlign: 'center', marginBottom: '28px' }}>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: 'rgba(16, 185, 129, 0.12)', borderRadius: 'var(--radius-full)', color: '#34d399', fontSize: '0.85rem', fontWeight: 600, marginBottom: '12px' }}>
-            <Sparkles size={16} /> WildPulse Community
+            <Sparkles size={16} /> Animal Feedback Community
           </div>
           <h2 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '6px' }}>
             {mode === 'login' ? 'Welcome Back' : 'Create an Account'}
@@ -228,14 +223,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           )}
 
-          {mode === 'login' && (
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', fontSize: '0.85rem' }}>
-              <span style={{ color: 'var(--text-subtle)' }}>Test account credentials?</span>
-              <button type="button" onClick={fillDemoAccount} style={{ background: 'none', border: 'none', color: 'var(--accent-teal)', cursor: 'pointer', fontWeight: 600, textDecoration: 'underline' }}>
-                Auto-fill demo user
-              </button>
-            </div>
-          )}
 
           <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '14px', marginTop: '10px', fontSize: '1rem' }}>
             {mode === 'login' ? <><LogIn size={18} /> Log In</> : <><UserPlus size={18} /> Complete Registration</>}

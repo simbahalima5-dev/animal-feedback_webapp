@@ -13,6 +13,8 @@ export interface IAnimal extends Document {
   featured: boolean;
   ratingCount: number;
   ratingSum: number;
+  likeCount: number;
+  likedBy: string[];
   createdAt: Date;
 }
 
@@ -29,6 +31,8 @@ const AnimalSchema: Schema = new Schema({
   featured: { type: Boolean, default: false },
   ratingCount: { type: Number, default: 0 },
   ratingSum: { type: Number, default: 0 },
+  likeCount: { type: Number, default: 0 },
+  likedBy: [{ type: String }],
   createdAt: { type: Date, default: Date.now }
 });
 

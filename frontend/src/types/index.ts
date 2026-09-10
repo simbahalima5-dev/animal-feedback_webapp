@@ -18,6 +18,8 @@ export interface Animal {
   featured?: boolean;
   ratingCount: number;
   ratingSum: number;
+  likeCount?: number;
+  likedBy?: string[];
 }
 
 export interface Comment {

@@ -1,4 +1,4 @@
-import express from 'express';
+﻿import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
@@ -6,6 +6,9 @@ import { connectDB } from './config/db';
 import authRoutes from './routes/authRoutes';
 import animalRoutes from './routes/animalRoutes';
 import commentRoutes from './routes/commentRoutes';
+import ratingRoutes from './routes/ratingRoutes';
+import Animal from './models/Animal';
+import { SEED_ANIMALS } from './routes/animalRoutes';
 
 dotenv.config();
 
@@ -23,54 +26,58 @@ app.use(express.urlencoded({ extended: true }));
 // Serve static public animal images
 app.use('/images', express.static(path.join(__dirname, '../../public/images')));
 
-// Connect to MongoDB Atlas
-connectDB();
+// Connect to MongoDB Atlas, then auto-seed if empty
+connectDB().then(async () => {
+  try {
+    const count = await Animal.countDocuments();
+    if (count === 0) {
+      console.log('ðŸŒ± Animals collection is empty â€” seeding initial data...');
+      await Animal.insertMany(SEED_ANIMALS);
+      console.log(`âœ… Seeded ${SEED_ANIMALS.length} animals into MongoDB.`);
+    } else {
+      console.log(`ðŸ“¦ Animals collection has ${count} records â€” skipping seed.`);
+    }
+  } catch (seedErr: any) {
+    console.warn('âš ï¸  Auto-seed failed:', seedErr.message);
+  }
+});
 
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/animals', animalRoutes);
+app.use('/api/animals', ratingRoutes);
 app.use('/api', commentRoutes);
 
-// Root Route - Welcome & API Status
-app.get('/', (req, res) => {
+// Root Route
+app.get('/', (_req, res) => {
   res.json({
     status: 'online',
-    message: 'FaunaPulse Express API is running',
-    version: '1.0.0',
-    endpoints: {
-      health: '/api/health',
-      auth: '/api/auth',
-      animals: '/api/animals',
-      comments: '/api/animals/:id/comments'
-    },
+    message: 'Animal Feedback Community API is running',
+    version: '2.0.0',
     timestamp: new Date().toISOString()
   });
 });
 
 // Health Check
-app.get('/api/health', (req, res) => {
+app.get('/api/health', (_req, res) => {
   res.json({
     status: 'online',
-    service: 'FaunaPulse Express API',
-    database: 'MongoDB Atlas',
-    mediaStorage: 'Cloudinary',
+    service: 'Animal Feedback Community API',
     timestamp: new Date().toISOString()
   });
 });
 
-// 404 Handler for Undefined Routes
+// 404 Handler
 app.use((req, res) => {
   res.status(404).json({
     error: 'Not Found',
-    message: `Cannot ${req.method} ${req.originalUrl}`,
-    availableEndpoints: ['/', '/api/health', '/api/auth', '/api/animals']
+    message: `Cannot ${req.method} ${req.originalUrl}`
   });
 });
 
 // Start Express Server
 app.listen(PORT, () => {
-  console.log(`🚀 Express API server running on http://127.0.0.1:${PORT}`);
-  console.log(`📡 Endpoints: / | /api/health | /api/auth | /api/animals`);
+  console.log(`ðŸš€ Animal Feedback Community API running on http://127.0.0.1:${PORT}`);
 });
 
 export default app;

@@ -127,6 +127,35 @@ export default function HomePage() {
     }
   };
 
+  const handleUpdateComment = async (commentId: string, payload: { text: string; tag?: string }) => {
+    if (!selectedAnimal) return;
+    const animalId = selectedAnimal._id || selectedAnimal.id || '';
+
+    try {
+      const updated = await commentsApi.update(commentId, payload);
+      setCommentsMap(prev => ({
+        ...prev,
+        [animalId]: (prev[animalId] || []).map(c => (c._id === commentId || c.id === commentId ? updated : c))
+      }));
+      showToast('Feedback updated!', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to update feedback.', 'error');
+    }
+  };
+
+  const handleLikeAnimal = async (animalId: string) => {
+    try {
+      const res = await animalsApi.likeAnimal(animalId);
+      setSelectedAnimal(prev => prev ? {
+        ...prev,
+        likeCount: res.likeCount
+      } : null);
+      loadAnimals();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to like animal.', 'error');
+    }
+  };
+
   const featuredAnimal = animals.find(a => a.featured) || animals[0];
   const activeAnimalComments = selectedAnimal ? (commentsMap[selectedAnimal._id || selectedAnimal.id || ''] || []) : [];
 
@@ -178,12 +207,18 @@ export default function HomePage() {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#fbbf24', fontWeight: 700 }}>
                   <Star size={20} fill="#fbbf24" stroke="none" />
-                  <span style={{ fontSize: '1.2rem' }}>
-                    {(featuredAnimal.ratingSum / (featuredAnimal.ratingCount || 1)).toFixed(1)}
-                  </span>
-                  <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 400 }}>
-                    ({featuredAnimal.ratingCount} reviews)
-                  </span>
+                  {featuredAnimal.ratingCount > 0 ? (
+                    <>
+                      <span style={{ fontSize: '1.2rem' }}>
+                        {(featuredAnimal.ratingSum / featuredAnimal.ratingCount).toFixed(1)}
+                      </span>
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem', fontWeight: 400 }}>
+                        ({featuredAnimal.ratingCount} {featuredAnimal.ratingCount === 1 ? 'rating' : 'ratings'})
+                      </span>
+                    </>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.9rem', fontWeight: 400 }}>No ratings yet</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -203,10 +238,10 @@ export default function HomePage() {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
           <div>
             <h2 style={{ fontSize: '1.75rem', fontWeight: 800, margin: 0 }}>
-              Fauna<span className="gradient-text">Pulse Community Feed</span>
+              Animal <span className="gradient-text">Feedback</span> Community
             </h2>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', margin: '4px 0 0 0' }}>
-              Next.js + TypeScript + Express.js + MongoDB Atlas + Cloudinary architecture.
+              Discover, rate, and share your experiences with amazing animals.
             </p>
           </div>
 
@@ -218,7 +253,7 @@ export default function HomePage() {
             <div style={{ height: '14px', width: '1px', background: 'var(--border-color)' }} />
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <MessageSquare size={16} style={{ color: 'var(--accent-cyan)' }} />
-              <span><strong>MongoDB Atlas & Cloudinary</strong> Connected</span>
+              <span>Community Reviews</span>
             </div>
           </div>
         </div>
@@ -226,7 +261,7 @@ export default function HomePage() {
         {/* Animal Grid */}
         {loading ? (
           <div style={{ textAlign: 'center', padding: '60px', color: 'var(--text-muted)' }}>
-            Loading FaunaPulse Feed...
+          Loading animal community...
           </div>
         ) : animals.length === 0 ? (
           <div className="glass-panel" style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-muted)' }}>
@@ -251,7 +286,7 @@ export default function HomePage() {
       </main>
 
       <footer style={{ borderTop: '1px solid var(--border-color)', background: 'rgba(11, 15, 25, 0.9)', padding: '24px', textAlign: 'center', color: 'var(--text-subtle)', fontSize: '0.875rem' }}>
-        &copy; 2026 FaunaPulse - Next.js TypeScript + Express.js + MongoDB Atlas + Cloudinary.
+        &copy; 2026 Animal Feedback Community — Discover & Review Amazing Animals
       </footer>
 
       {selectedAnimal && (
@@ -262,6 +297,8 @@ export default function HomePage() {
           onAddComment={handleAddComment}
           onLikeComment={handleLikeComment}
           onDeleteComment={handleDeleteComment}
+          onUpdateComment={handleUpdateComment}
+          onLikeAnimal={handleLikeAnimal}
           onOpenAuth={() => handleOpenAuth('login')}
           onShowToast={showToast}
         />

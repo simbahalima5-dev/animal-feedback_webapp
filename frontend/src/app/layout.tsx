@@ -3,8 +3,8 @@ import './globals.css';
 import { AuthProvider } from '../context/AuthContext';
 
 export const metadata: Metadata = {
-  title: 'FaunaPulse - Animal Feedback & Ratings',
-  description: 'Full-stack Animal Feedback Webapp built with TypeScript, Next.js, Express.js, MongoDB Atlas, and Cloudinary.',
+  title: 'Animal Feedback Community — Rate, Review & Discover Animals',
+  description: 'Join the Animal Feedback Community to rate, review, and discover amazing animals from around the world. Share your experience and connect with fellow animal lovers.',
 };
 
 export default function RootLayout({

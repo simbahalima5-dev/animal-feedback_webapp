@@ -13,7 +13,7 @@ interface AnimalCardProps {
 export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, onClick }) => {
   const avgRating = animal.ratingCount > 0 
     ? (animal.ratingSum / animal.ratingCount).toFixed(1) 
-    : 'New';
+    : null;
 
   return (
     <div 
@@ -46,25 +46,22 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, on
         </div>
 
         <div style={{
-          position: 'absolute',
-          top: '14px',
-          right: '14px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '4px',
+          position: 'absolute', top: '14px', right: '14px',
+          display: 'flex', alignItems: 'center', gap: '4px',
           padding: '4px 10px',
           background: 'rgba(15, 23, 42, 0.85)',
           borderRadius: 'var(--radius-full)',
           border: '1px solid var(--border-color)',
-          fontSize: '0.85rem',
-          fontWeight: 700,
-          color: '#fbbf24'
+          fontSize: '0.85rem', fontWeight: 700,
+          color: avgRating ? '#fbbf24' : 'var(--text-subtle)'
         }}>
-          <Star size={14} fill="#fbbf24" stroke="none" />
-          <span>{avgRating}</span>
-          <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 400 }}>
-            ({animal.ratingCount})
-          </span>
+          <Star size={14} fill={avgRating ? '#fbbf24' : 'none'} stroke={avgRating ? '#fbbf24' : 'var(--text-subtle)'} />
+          <span>{avgRating ?? 'No ratings'}</span>
+          {avgRating && (
+            <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 400 }}>
+              ({animal.ratingCount})
+            </span>
+          )}
         </div>
 
         <div style={{
@@ -132,7 +129,7 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, on
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
             <MessageSquare size={16} style={{ color: 'var(--accent-emerald)' }} />
-            <span>{commentCount} Reviews</span>
+            <span>{commentCount > 0 ? `${commentCount} ${commentCount === 1 ? 'Review' : 'Reviews'}` : 'No reviews yet'}</span>
           </div>
 
           <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-emerald)' }}>

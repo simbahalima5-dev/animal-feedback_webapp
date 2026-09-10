@@ -72,10 +72,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
             <div>
               <h1 style={{ fontSize: '1.4rem', fontWeight: 800, margin: 0, lineHeight: 1.1 }}>
-                Fauna<span className="gradient-text">Pulse</span>
+                Animal <span className="gradient-text">Feedback</span>
               </h1>
               <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: 0 }}>
-                TypeScript + Next.js + Express + MongoDB Atlas + Cloudinary
+                Community of Animal Lovers
               </p>
             </div>
           </div>
