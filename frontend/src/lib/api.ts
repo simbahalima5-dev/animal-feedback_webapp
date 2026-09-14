@@ -1,7 +1,25 @@
-﻿import axios from 'axios';
+import axios from 'axios';
 import { Animal, Comment, AuthResponse } from '../types';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://animal-feedback-webapp.onrender.com/api';
+const getBaseUrl = (): string => {
+  let url = (process.env.NEXT_PUBLIC_API_URL || 'https://animal-feedback-webapp.onrender.com/api').trim();
+  // Fix protocol typo e.g. "https//domain.com" -> "https://domain.com"
+  if (url.startsWith('https//')) {
+    url = 'https://' + url.slice(7);
+  } else if (url.startsWith('http//')) {
+    url = 'http://' + url.slice(6);
+  } else if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('/')) {
+    url = 'https://' + url;
+  }
+  // Ensure the base URL ends with /api
+  const cleaned = url.replace(/\/+$/, '');
+  if (!cleaned.endsWith('/api')) {
+    return `${cleaned}/api`;
+  }
+  return cleaned;
+};
+
+const API_BASE_URL = getBaseUrl();
 
 const api = axios.create({
   baseURL: API_BASE_URL,
