@@ -1,12 +1,24 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Animal, Comment } from '../types';
 import { useAuth } from '../context/AuthContext';
 import confetti from 'canvas-confetti';
-import { 
-  Star, X, Heart, MessageSquare, Send, MapPin, Utensils, 
-  ShieldAlert, Trash2, LogIn, Award, Filter, Edit3, Check, RotateCcw
+import {
+  Star,
+  X,
+  Heart,
+  MessageSquare,
+  Send,
+  MapPin,
+  Utensils,
+  ShieldAlert,
+  Trash2,
+  LogIn,
+  Award,
+  Edit3,
+  Check,
+  RotateCcw,
 } from 'lucide-react';
 
 interface AnimalDetailModalProps {
@@ -22,6 +34,41 @@ interface AnimalDetailModalProps {
   onShowToast: (msg: string, type?: 'info' | 'success' | 'error') => void;
 }
 
+const TAG_OPTIONS = [
+  'Majestic',
+  'Cute',
+  'Adorable',
+  'Fascinating',
+  'Playful',
+  'Rare',
+  'Gentle Giant',
+  'Stealthy',
+];
+
+const RATING_LABELS: Record<number, string> = {
+  1: 'Needs care',
+  2: 'Interesting',
+  3: 'Notable species',
+  4: 'Remarkable',
+  5: 'Extraordinary',
+};
+
+function formatDate(comment: Comment): string {
+  if (comment.timestamp) return comment.timestamp;
+  if (comment.createdAt) {
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(new Date(comment.createdAt));
+    } catch {
+      return 'Recently';
+    }
+  }
+  return 'Recently';
+}
+
 export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   animal,
   comments,
@@ -32,7 +79,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   onUpdateComment,
   onLikeAnimal,
   onOpenAuth,
-  onShowToast
+  onShowToast,
 }) => {
   const { currentUser } = useAuth();
 
@@ -42,21 +89,22 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
   const [commentText, setCommentText] = useState<string>('');
   const [filterRating, setFilterRating] = useState<string>('ALL');
 
-  // Inline comment editing state
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editText, setEditText] = useState<string>('');
   const [editTag, setEditTag] = useState<string>('Majestic');
 
-  if (!animal) return null;
+  const ratingDistribution = useMemo(() => {
+    const counts: Record<number, number> = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+    comments.forEach((c) => {
+      if (c.rating >= 1 && c.rating <= 5) {
+        counts[c.rating] = (counts[c.rating] || 0) + 1;
+      }
+    });
+    const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+    return { counts, total };
+  }, [comments]);
 
-  const tagOptions = ['Majestic', 'Cute', 'Adorable', 'Fascinating', 'Playful', 'Rare', 'Gentle Giant', 'Stealthy'];
-  const ratingDescriptions: Record<number, string> = {
-    1: 'Needs Improvement 😕',
-    2: 'Okay 😐',
-    3: 'Cool Animal 🙂',
-    4: 'Awesome! 🦁',
-    5: 'Obsessed! 🤩'
-  };
+  if (!animal) return null;
 
   const isAnimalLiked = Boolean(
     currentUser && animal.likedBy && animal.likedBy.includes(currentUser.username)
@@ -70,7 +118,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
     }
 
     if (!commentText.trim()) {
-      onShowToast('Please write your feedback before submitting.', 'error');
+      onShowToast('Please share an observation before submitting.', 'error');
       return;
     }
 
@@ -78,14 +126,21 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
       rating,
       tag: selectedTag,
       text: commentText.trim(),
-      avatarColor: currentUser.avatarColor || '#10b981'
+      avatarColor: currentUser.avatarColor || '#1b4d3e',
     });
 
     try {
-      confetti({ particleCount: 70, spread: 60, origin: { y: 0.7 } });
-    } catch (err) {}
+      confetti({
+        particleCount: 55,
+        spread: 60,
+        origin: { y: 0.72 },
+        colors: ['#1b4d3e', '#c86432', '#d48917', '#49b889'],
+      });
+    } catch {
+      // Ignore confetti errors
+    }
 
-    onShowToast('Feedback posted! Thank you 🎉', 'success');
+    onShowToast('Field observation posted! Thank you.', 'success');
     setCommentText('');
     setRating(5);
   };
@@ -99,7 +154,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
 
   const handleSaveEdit = (commentId: string) => {
     if (!editText.trim()) {
-      onShowToast('Comment text cannot be empty.', 'error');
+      onShowToast('Observation text cannot be empty.', 'error');
       return;
     }
     if (onUpdateComment) {
@@ -113,51 +168,48 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
     setEditText('');
   };
 
-  const avgRating = animal.ratingCount > 0 
-    ? (animal.ratingSum / animal.ratingCount).toFixed(1) 
-    : null;
+  const avgRating =
+    animal.ratingCount > 0 ? (animal.ratingSum / animal.ratingCount).toFixed(1) : null;
 
-  const filteredComments = comments.filter(c => filterRating === 'ALL' || c.rating === parseInt(filterRating));
+  const filteredComments = comments.filter(
+    (c) => filterRating === 'ALL' || c.rating === parseInt(filterRating, 10)
+  );
 
   const animalId = animal._id || animal.id || '';
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div 
-        className="modal-content glass-panel" 
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '840px', padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column', maxHeight: '92vh' }}
-      >
-        {/* Modal Banner */}
-        <div style={{ position: 'relative', width: '100%', height: '300px', background: '#040812' }}>
-          <img src={animal.image} alt={animal.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, #111827 0%, rgba(17, 24, 39, 0.4) 60%, rgba(0, 0, 0, 0.6) 100%)' }} />
+    <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label={`${animal.name} details`}>
+      <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
+        {/* Banner */}
+        <div className="dossier-banner">
+          <img src={animal.image} alt={animal.name} />
+          <div className="dossier-banner-scrim" />
 
-          <button 
+          <button
+            type="button"
+            className="modal-close-btn on-photo"
             onClick={onClose}
-            style={{
-              position: 'absolute', top: '20px', right: '20px', background: 'rgba(0, 0, 0, 0.6)',
-              border: '1px solid var(--border-color)', borderRadius: '50%', width: '38px', height: '38px',
-              color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', zIndex: 10
-            }}
+            aria-label="Close modal"
           >
-            <X size={20} />
+            <X size={19} />
           </button>
 
-          <div style={{ position: 'absolute', bottom: '20px', left: '28px', right: '28px', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
+          <div className="dossier-banner-content">
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                <span className="badge badge-emerald">{animal.category}</span>
-                <span className="badge badge-amber"><ShieldAlert size={12} /> {animal.conservationStatus}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span className="badge badge-overlay">{animal.category}</span>
+                <span className="badge badge-overlay">
+                  <ShieldAlert size={11} /> {animal.conservationStatus}
+                </span>
               </div>
-              <h2 style={{ fontSize: '2.2rem', fontWeight: 800, margin: 0, color: '#fff', lineHeight: 1.1 }}>{animal.name}</h2>
-              <p style={{ fontStyle: 'italic', color: 'var(--accent-teal)', margin: 0, fontSize: '0.95rem' }}>{animal.scientificName}</p>
+              <h2 className="dossier-title">{animal.name}</h2>
+              <p className="dossier-scientific">{animal.scientificName}</p>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-              {/* Animal Like Button */}
+            <div className="dossier-banner-actions">
               <button
                 type="button"
+                className={`dossier-like-btn ${isAnimalLiked ? 'liked' : ''}`}
                 onClick={() => {
                   if (!currentUser) {
                     onOpenAuth();
@@ -165,36 +217,30 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                     onLikeAnimal(animalId);
                   }
                 }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  background: isAnimalLiked ? 'rgba(244, 63, 94, 0.25)' : 'rgba(15, 23, 42, 0.85)',
-                  border: isAnimalLiked ? '1px solid #f43f5e' : '1px solid var(--border-color)',
-                  color: isAnimalLiked ? '#fda4af' : 'var(--text-main)',
-                  padding: '10px 16px',
-                  borderRadius: 'var(--radius-md)',
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  fontSize: '0.9rem',
-                  transition: 'all 0.2s'
-                }}
               >
-                <Heart size={18} fill={isAnimalLiked ? '#f43f5e' : 'none'} stroke={isAnimalLiked ? '#f43f5e' : 'currentColor'} />
-                <span>{animal.likeCount || 0} {animal.likeCount === 1 ? 'Like' : 'Likes'}</span>
+                <Heart
+                  size={17}
+                  fill={isAnimalLiked ? 'currentColor' : 'none'}
+                  stroke="currentColor"
+                />
+                <span className="mono">{animal.likeCount || 0}</span>
+                <span>{animal.likeCount === 1 ? 'Like' : 'Likes'}</span>
               </button>
 
-              {/* Rating Card */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'rgba(15, 23, 42, 0.85)', padding: '10px 18px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-glow)' }}>
-                <Star size={24} fill={avgRating ? "#fbbf24" : "none"} stroke={avgRating ? "#fbbf24" : "var(--text-subtle)"} />
+              <div className="dossier-score-card">
+                <Star
+                  size={22}
+                  fill={avgRating ? '#f0b443' : 'none'}
+                  stroke={avgRating ? '#f0b443' : 'rgba(255,255,255,0.5)'}
+                />
                 <div>
-                  <div style={{ fontSize: avgRating ? '1.4rem' : '1.1rem', fontWeight: 800, color: avgRating ? '#fbbf24' : 'var(--text-subtle)', lineHeight: 1 }}>
-                    {avgRating ? `${avgRating} / 5` : 'No ratings yet'}
+                  <div className="mono" style={{ fontSize: avgRating ? '1.25rem' : '0.95rem', fontWeight: 700, lineHeight: 1.1 }}>
+                    {avgRating ? `${avgRating} / 5` : 'Unrated'}
                   </div>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    {animal.ratingCount > 0 
-                      ? `Based on ${animal.ratingCount} ${animal.ratingCount === 1 ? 'review' : 'reviews'}`
-                      : 'Be the first to review'}
+                  <div style={{ fontSize: '0.72rem', color: 'rgba(247,244,237,0.72)', marginTop: '2px' }}>
+                    {animal.ratingCount > 0
+                      ? `${animal.ratingCount} ${animal.ratingCount === 1 ? 'review' : 'reviews'}`
+                      : 'First to review'}
                   </div>
                 </div>
               </div>
@@ -202,80 +248,155 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
           </div>
         </div>
 
-        {/* Modal Body */}
-        <div style={{ padding: '28px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '28px' }}>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', padding: '16px', background: 'rgba(15, 23, 42, 0.6)', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <MapPin size={20} style={{ color: 'var(--accent-emerald)' }} />
+        {/* Body */}
+        <div className="dossier-body">
+          {/* Naturalist Fact Plaques */}
+          <div className="fact-plaque-grid">
+            <div className="fact-plaque">
+              <div
+                className="fact-plaque-icon"
+                style={{ backgroundColor: 'var(--accent-forest-soft)', color: 'var(--accent-forest)' }}
+              >
+                <MapPin size={18} />
+              </div>
               <div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase' }}>Habitat</div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{animal.habitat}</div>
+                <div className="fact-plaque-label">Habitat</div>
+                <div className="fact-plaque-value">{animal.habitat}</div>
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Utensils size={20} style={{ color: 'var(--accent-amber)' }} />
+
+            <div className="fact-plaque">
+              <div
+                className="fact-plaque-icon"
+                style={{ backgroundColor: 'var(--accent-terracotta-soft)', color: 'var(--accent-terracotta)' }}
+              >
+                <Utensils size={18} />
+              </div>
               <div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase' }}>Diet</div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{animal.diet}</div>
+                <div className="fact-plaque-label">Diet</div>
+                <div className="fact-plaque-value">{animal.diet}</div>
               </div>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Award size={20} style={{ color: 'var(--accent-cyan)' }} />
+
+            <div className="fact-plaque">
+              <div
+                className="fact-plaque-icon"
+                style={{ backgroundColor: 'var(--accent-amber-soft)', color: 'var(--accent-amber)' }}
+              >
+                <Award size={18} />
+              </div>
               <div>
-                <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase' }}>Status</div>
-                <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>{animal.conservationStatus}</div>
+                <div className="fact-plaque-label">Conservation</div>
+                <div className="fact-plaque-value">{animal.conservationStatus}</div>
               </div>
             </div>
           </div>
 
-          <p style={{ color: 'var(--text-muted)', lineHeight: 1.6, fontSize: '0.95rem', margin: 0 }}>{animal.description}</p>
+          {/* Overview + Rating Breakdown */}
+          <div className="dossier-overview-grid">
+            <div>
+              <h3 style={{ fontSize: '1.15rem', marginBottom: '8px' }}>Field Notes</h3>
+              <p style={{ color: 'var(--ink-secondary)', fontSize: '0.94rem', lineHeight: 1.7 }}>
+                {animal.description}
+              </p>
+              {animal.tags && animal.tags.length > 0 && (
+                <div className="species-tags" style={{ marginTop: '14px' }}>
+                  {animal.tags.map((tag) => (
+                    <span key={tag} className="tag-chip">
+                      #{tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
 
-          <hr style={{ borderColor: 'var(--border-color)', opacity: 0.5 }} />
+            <div className="rating-breakdown-card">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                <span style={{ fontWeight: 700, fontSize: '0.86rem' }}>Rating Distribution</span>
+                <span className="mono" style={{ fontSize: '0.75rem', color: 'var(--ink-muted)' }}>
+                  {ratingDistribution.total} logged
+                </span>
+              </div>
+              {[5, 4, 3, 2, 1].map((star) => {
+                const count = ratingDistribution.counts[star] || 0;
+                const pct = ratingDistribution.total > 0 ? Math.round((count / ratingDistribution.total) * 100) : 0;
+                return (
+                  <div key={star} className="breakdown-row">
+                    <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                      {star}
+                      <Star size={11} fill="var(--accent-amber)" stroke="none" />
+                    </span>
+                    <div className="breakdown-track">
+                      <div className="breakdown-fill" style={{ width: `${pct}%` }} />
+                    </div>
+                    <span className="mono" style={{ textAlign: 'right', color: 'var(--ink-muted)' }}>
+                      {count}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
-          {/* Feedback Form */}
-          <div style={{ background: 'rgba(16, 185, 129, 0.05)', border: '1px solid rgba(16, 185, 129, 0.2)', borderRadius: 'var(--radius-md)', padding: '24px' }}>
-            <h3 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <MessageSquare size={20} style={{ color: 'var(--accent-emerald)' }} /> Submit Animal Feedback
-            </h3>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.875rem', marginBottom: '20px' }}>
-              Rate your experience, pick a tag, and share your feedback with the community.
-            </p>
+          {/* Feedback Composer */}
+          <div className="composer-panel">
+            <div style={{ marginBottom: '18px' }}>
+              <h3 style={{ fontSize: '1.22rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <MessageSquare size={18} style={{ color: 'var(--accent-forest)' }} />
+                Log Your Observation
+              </h3>
+              <p style={{ color: 'var(--ink-secondary)', fontSize: '0.86rem', marginTop: '3px' }}>
+                Rate this species, choose a defining trait, and share your note with the community.
+              </p>
+            </div>
 
             {currentUser ? (
               <form onSubmit={handleSubmit}>
-                <div style={{ marginBottom: '20px' }}>
-                  <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>Star Rating:</label>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <div className="input-group">
+                  <label className="input-label">Your Rating</label>
+                  <div className="star-picker">
                     {[1, 2, 3, 4, 5].map((s) => {
                       const isFilled = s <= (hoverRating || rating);
                       return (
                         <button
-                          key={s} type="button" onClick={() => setRating(s)}
-                          onMouseEnter={() => setHoverRating(s)} onMouseLeave={() => setHoverRating(0)}
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px' }}
+                          key={s}
+                          type="button"
+                          className="star-btn"
+                          onClick={() => setRating(s)}
+                          onMouseEnter={() => setHoverRating(s)}
+                          onMouseLeave={() => setHoverRating(0)}
+                          aria-label={`Rate ${s} out of 5 stars`}
                         >
-                          <Star size={28} fill={isFilled ? "#fbbf24" : "none"} stroke={isFilled ? "#fbbf24" : "var(--text-subtle)"} />
+                          <Star
+                            size={26}
+                            fill={isFilled ? 'var(--accent-amber)' : 'none'}
+                            stroke={isFilled ? 'var(--accent-amber)' : 'var(--ink-muted)'}
+                          />
                         </button>
                       );
                     })}
-                    <span style={{ marginLeft: '10px', fontSize: '0.9rem', fontWeight: 600, color: 'var(--accent-amber)' }}>
-                      {ratingDescriptions[hoverRating || rating]}
+                    <span
+                      style={{
+                        marginLeft: '8px',
+                        fontSize: '0.85rem',
+                        fontWeight: 700,
+                        color: 'var(--accent-terracotta)',
+                      }}
+                    >
+                      {RATING_LABELS[hoverRating || rating]}
                     </span>
                   </div>
                 </div>
 
-                <div style={{ marginBottom: '20px' }}>
-                  <label className="input-label" style={{ marginBottom: '8px', display: 'block' }}>Tag:</label>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {tagOptions.map(t => (
+                <div className="input-group">
+                  <label className="input-label">Characteristic Tag</label>
+                  <div className="tag-selector">
+                    {TAG_OPTIONS.map((t) => (
                       <button
-                        key={t} type="button" onClick={() => setSelectedTag(t)}
-                        style={{
-                          padding: '6px 14px', borderRadius: 'var(--radius-full)', fontSize: '0.8rem', fontWeight: 600,
-                          border: '1px solid', borderColor: selectedTag === t ? 'var(--accent-emerald)' : 'var(--border-color)',
-                          background: selectedTag === t ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.05)',
-                          color: selectedTag === t ? '#34d399' : 'var(--text-muted)', cursor: 'pointer'
-                        }}
+                        key={t}
+                        type="button"
+                        className={`tag-option ${selectedTag === t ? 'selected' : ''}`}
+                        onClick={() => setSelectedTag(t)}
                       >
                         #{t}
                       </button>
@@ -283,146 +404,225 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
                   </div>
                 </div>
 
-                <div className="input-group" style={{ marginBottom: '16px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                    <label className="input-label" style={{ margin: 0 }}>Feedback Observation</label>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-subtle)' }}>{commentText.length}/300</span>
+                <div className="input-group">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="input-label" htmlFor="observation-input">
+                      Observation Note
+                    </label>
+                    <span className="mono" style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                      {commentText.length}/300
+                    </span>
                   </div>
                   <textarea
-                    rows={3} placeholder="Share your experience or observation about this animal..." value={commentText}
+                    id="observation-input"
+                    rows={3}
+                    className="textarea-field"
+                    placeholder={`What stands out to you about the ${animal.name}?`}
+                    value={commentText}
                     onChange={(e) => setCommentText(e.target.value.slice(0, 300))}
-                    style={{ width: '100%', padding: '12px 16px', background: 'rgba(15, 23, 42, 0.8)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', color: 'var(--text-main)', resize: 'vertical', outline: 'none' }}
                   />
                 </div>
 
-                <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '12px' }}>
-                  <Send size={18} /> Post Feedback
+                <button type="submit" className="btn btn-primary" style={{ width: '100%' }}>
+                  <Send size={16} />
+                  <span>Publish Observation</span>
                 </button>
               </form>
             ) : (
-              <div style={{ textAlign: 'center', padding: '20px', background: 'rgba(15, 23, 42, 0.6)', borderRadius: 'var(--radius-sm)', border: '1px dashed var(--border-color)' }}>
-                <p style={{ color: 'var(--text-muted)', marginBottom: '14px', fontSize: '0.9rem' }}>Sign in to post feedback and rate animals.</p>
-                <button onClick={onOpenAuth} className="btn btn-primary btn-sm">
-                  <LogIn size={16} /> Sign In or Register
+              <div
+                style={{
+                  textAlign: 'center',
+                  padding: '22px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px dashed var(--border-strong)',
+                  backgroundColor: 'var(--bg-surface)',
+                }}
+              >
+                <p style={{ color: 'var(--ink-secondary)', marginBottom: '12px', fontSize: '0.9rem' }}>
+                  Sign in to rate species, save favorites, and post field observations.
+                </p>
+                <button type="button" onClick={onOpenAuth} className="btn btn-primary btn-sm">
+                  <LogIn size={15} />
+                  <span>Sign In or Register</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Comment Stream */}
+          {/* Community Reviews Stream */}
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-              <h3 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>Community Feedback ({comments.length})</h3>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Filter size={14} style={{ color: 'var(--text-subtle)' }} />
-                <select
-                  value={filterRating} onChange={(e) => setFilterRating(e.target.value)}
-                  style={{ background: 'rgba(255, 255, 255, 0.05)', border: '1px solid var(--border-color)', color: 'var(--text-main)', borderRadius: 'var(--radius-sm)', padding: '4px 10px', fontSize: '0.85rem' }}
-                >
-                  <option value="ALL" style={{ background: '#111827' }}>All Ratings</option>
-                  <option value="5" style={{ background: '#111827' }}>5 Stars ⭐⭐⭐⭐⭐</option>
-                  <option value="4" style={{ background: '#111827' }}>4 Stars ⭐⭐⭐⭐</option>
-                  <option value="3" style={{ background: '#111827' }}>3 Stars ⭐⭐⭐</option>
-                  <option value="2" style={{ background: '#111827' }}>2 Stars ⭐⭐</option>
-                  <option value="1" style={{ background: '#111827' }}>1 Star ⭐</option>
-                </select>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '12px',
+                marginBottom: '16px',
+              }}
+            >
+              <h3 style={{ fontSize: '1.25rem' }}>
+                Community Observations{' '}
+                <span className="mono" style={{ fontSize: '0.9rem', color: 'var(--ink-muted)' }}>
+                  ({comments.length})
+                </span>
+              </h3>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                {['ALL', '5', '4', '3', '2', '1'].map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    className={`tag-option ${filterRating === val ? 'selected' : ''}`}
+                    style={{ padding: '4px 11px', fontSize: '0.76rem' }}
+                    onClick={() => setFilterRating(val)}
+                  >
+                    {val === 'ALL' ? 'All' : `${val}★`}
+                  </button>
+                ))}
               </div>
             </div>
 
             {filteredComments.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px 20px', background: 'rgba(15, 23, 42, 0.4)', borderRadius: 'var(--radius-md)', border: '1px dashed var(--border-color)' }}>
-                <MessageSquare size={36} style={{ color: 'var(--text-subtle)', marginBottom: '10px' }} />
-                <h4 style={{ margin: '0 0 6px 0', fontSize: '1.1rem', color: 'var(--text-main)' }}>No feedback yet</h4>
-                <p style={{ margin: 0, fontSize: '0.875rem', color: 'var(--text-muted)' }}>
-                  Be the first member of the community to share your thoughts and rate this animal!
+              <div
+                style={{
+                  textAlign: 'center',
+                  padding: '38px 20px',
+                  borderRadius: 'var(--radius-md)',
+                  border: '1px dashed var(--border-strong)',
+                  backgroundColor: 'var(--bg-input)',
+                }}
+              >
+                <MessageSquare size={30} style={{ color: 'var(--ink-muted)', margin: '0 auto 10px' }} />
+                <h4 style={{ fontSize: '1.05rem', marginBottom: '4px' }}>
+                  {comments.length === 0 ? 'No observations logged yet' : 'No reviews match this star filter'}
+                </h4>
+                <p style={{ fontSize: '0.86rem', color: 'var(--ink-secondary)' }}>
+                  {comments.length === 0
+                    ? `Be the first to share your thoughts on the ${animal.name}.`
+                    : 'Switch back to All to read other community reviews.'}
                 </p>
               </div>
             ) : (
-              filteredComments.map((item) => {
-                const commentId = item._id || item.id || '';
-                const isUserComment = currentUser && currentUser.username === item.username;
-                const isLiked = currentUser && item.likedBy?.includes(currentUser.username);
-                const isEditing = editingCommentId === commentId;
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {filteredComments.map((item) => {
+                  const commentId = item._id || item.id || '';
+                  const isUserComment = Boolean(currentUser && currentUser.username === item.username);
+                  const isLiked = Boolean(currentUser && item.likedBy?.includes(currentUser.username));
+                  const isEditing = editingCommentId === commentId;
 
-                return (
-                  <div key={commentId} style={{ padding: '18px', background: 'rgba(15, 23, 42, 0.6)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: item.avatarColor || 'var(--accent-emerald)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700 }}>
-                          {item.username.charAt(0).toUpperCase()}
+                  return (
+                    <div key={commentId} className="review-card">
+                      <div className="review-card-header">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                          <div
+                            className="user-avatar"
+                            style={{
+                              width: '36px',
+                              height: '36px',
+                              backgroundColor: item.avatarColor || '#1b4d3e',
+                            }}
+                          >
+                            {item.username.charAt(0).toUpperCase()}
+                          </div>
+                          <div>
+                            <div style={{ fontSize: '0.9rem', fontWeight: 700 }}>@{item.username}</div>
+                            <div style={{ fontSize: '0.74rem', color: 'var(--ink-muted)' }}>
+                              {formatDate(item)}
+                            </div>
+                          </div>
                         </div>
-                        <div>
-                          <div style={{ fontSize: '0.9rem', fontWeight: 600 }}>@{item.username}</div>
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)' }}>{item.timestamp || 'Recently'}</div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          {item.tag && <span className="badge badge-forest">#{item.tag}</span>}
+                          {item.rating && (
+                            <span className="badge badge-amber mono">
+                              <Star size={11} fill="currentColor" stroke="none" /> {item.rating}.0
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {item.tag && <span style={{ fontSize: '0.75rem', padding: '2px 8px', borderRadius: 'var(--radius-sm)', background: 'rgba(6, 182, 212, 0.12)', color: '#22d3ee' }}>#{item.tag}</span>}
-                        {item.rating && (
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '2px', background: 'rgba(245, 158, 11, 0.12)', padding: '3px 8px', borderRadius: 'var(--radius-full)', fontSize: '0.8rem', fontWeight: 700, color: '#fbbf24' }}>
-                            <Star size={12} fill="#fbbf24" stroke="none" /> {item.rating}
+                      {isEditing ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          <div className="tag-selector">
+                            {TAG_OPTIONS.map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                className={`tag-option ${editTag === t ? 'selected' : ''}`}
+                                style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                                onClick={() => setEditTag(t)}
+                              >
+                                #{t}
+                              </button>
+                            ))}
+                          </div>
+                          <textarea
+                            rows={2}
+                            className="textarea-field"
+                            value={editText}
+                            onChange={(e) => setEditText(e.target.value.slice(0, 300))}
+                          />
+                          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                            <button
+                              type="button"
+                              onClick={handleCancelEdit}
+                              className="btn btn-secondary btn-sm"
+                            >
+                              <RotateCcw size={13} /> Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEdit(commentId)}
+                              className="btn btn-primary btn-sm"
+                            >
+                              <Check size={13} /> Save
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p style={{ fontSize: '0.92rem', color: 'var(--ink-primary)', lineHeight: 1.6 }}>
+                          {item.text}
+                        </p>
+                      )}
+
+                      <div className="review-card-footer">
+                        <button
+                          type="button"
+                          className={`helpful-btn ${isLiked ? 'liked' : ''}`}
+                          onClick={() => onLikeComment(commentId)}
+                        >
+                          <Heart size={14} fill={isLiked ? 'currentColor' : 'none'} />
+                          <span className="mono">{item.likes || 0}</span>
+                          <span>Helpful</span>
+                        </button>
+
+                        {isUserComment && !isEditing && (
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleStartEdit(item)}
+                              className="btn btn-ghost btn-sm"
+                              style={{ padding: '5px 10px' }}
+                            >
+                              <Edit3 size={13} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteComment(commentId)}
+                              className="btn btn-danger btn-sm"
+                              style={{ padding: '5px 10px' }}
+                            >
+                              <Trash2 size={13} /> Delete
+                            </button>
                           </div>
                         )}
                       </div>
                     </div>
-
-                    {isEditing ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', background: 'rgba(0, 0, 0, 0.2)', padding: '12px', borderRadius: 'var(--radius-sm)' }}>
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                          {tagOptions.map(t => (
-                            <button
-                              key={t} type="button" onClick={() => setEditTag(t)}
-                              style={{
-                                padding: '4px 10px', borderRadius: 'var(--radius-full)', fontSize: '0.75rem', fontWeight: 600,
-                                border: '1px solid', borderColor: editTag === t ? 'var(--accent-emerald)' : 'var(--border-color)',
-                                background: editTag === t ? 'rgba(16, 185, 129, 0.2)' : 'transparent',
-                                color: editTag === t ? '#34d399' : 'var(--text-muted)', cursor: 'pointer'
-                              }}
-                            >
-                              #{t}
-                            </button>
-                          ))}
-                        </div>
-                        <textarea
-                          rows={2} value={editText} onChange={(e) => setEditText(e.target.value.slice(0, 300))}
-                          style={{ width: '100%', padding: '8px 12px', background: 'rgba(15, 23, 42, 0.9)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-sm)', color: 'var(--text-main)', fontSize: '0.9rem', outline: 'none' }}
-                        />
-                        <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                          <button onClick={handleCancelEdit} style={{ padding: '6px 12px', borderRadius: 'var(--radius-sm)', background: 'transparent', border: '1px solid var(--border-color)', color: 'var(--text-muted)', cursor: 'pointer', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <RotateCcw size={13} /> Cancel
-                          </button>
-                          <button onClick={() => handleSaveEdit(commentId)} style={{ padding: '6px 12px', borderRadius: 'var(--radius-sm)', background: 'var(--accent-emerald)', border: 'none', color: '#042f2e', cursor: 'pointer', fontWeight: 600, fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <Check size={13} /> Save
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <p style={{ margin: 0, fontSize: '0.925rem', color: 'var(--text-main)', lineHeight: 1.5 }}>{item.text}</p>
-                    )}
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '8px', borderTop: '1px solid rgba(255, 255, 255, 0.05)' }}>
-                      <button
-                        onClick={() => onLikeComment(commentId)}
-                        style={{ background: isLiked ? 'rgba(244, 63, 94, 0.15)' : 'none', border: isLiked ? '1px solid rgba(244, 63, 94, 0.3)' : 'none', color: isLiked ? '#f43f5e' : 'var(--text-subtle)', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer', fontSize: '0.85rem', padding: '4px 10px', borderRadius: 'var(--radius-full)' }}
-                      >
-                        <Heart size={16} fill={isLiked ? "#f43f5e" : "none"} /> <span>{item.likes || 0} Helpful</span>
-                      </button>
-
-                      {isUserComment && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                          <button onClick={() => handleStartEdit(item)} style={{ background: 'none', border: 'none', color: 'var(--accent-teal)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem' }}>
-                            <Edit3 size={14} /> Edit
-                          </button>
-                          <button onClick={() => onDeleteComment(commentId)} style={{ background: 'none', border: 'none', color: '#fda4af', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem' }}>
-                            <Trash2 size={14} /> Delete
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>

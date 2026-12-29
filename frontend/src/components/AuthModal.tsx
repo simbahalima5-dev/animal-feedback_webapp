@@ -1,8 +1,19 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { User, Lock, Eye, EyeOff, X, LogIn, UserPlus, CheckCircle2, AlertCircle, Sparkles } from 'lucide-react';
+import {
+  User,
+  Lock,
+  Eye,
+  EyeOff,
+  X,
+  LogIn,
+  UserPlus,
+  CheckCircle2,
+  AlertCircle,
+  PawPrint,
+} from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -15,7 +26,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
   onClose,
   initialMode = 'login',
-  onShowToast
+  onShowToast,
 }) => {
   const { login, register } = useAuth();
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
@@ -27,6 +38,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    setMode(initialMode);
+  }, [initialMode]);
 
   if (!isOpen) return null;
 
@@ -46,13 +62,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setErrorMsg('');
 
+    const cleanUsername = username.trim();
+
     if (mode === 'login') {
-      const cleanUsername = username.trim();
       if (!cleanUsername || !password) {
         setErrorMsg('Please enter both username and password.');
         return;
       }
+      setIsSubmitting(true);
       const res = await login(cleanUsername, password);
+      setIsSubmitting(false);
       if (res.success) {
         onShowToast(res.message, 'success');
         onClose();
@@ -61,7 +80,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         setErrorMsg(res.message);
       }
     } else {
-      const cleanUsername = username.trim();
       if (!cleanUsername || cleanUsername.length < 3) {
         setErrorMsg('Username must be at least 3 characters long.');
         return;
@@ -71,11 +89,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         return;
       }
       if (password !== confirmPassword) {
-        setErrorMsg('Passwords do not match!');
+        setErrorMsg('Passwords do not match.');
         return;
       }
 
+      setIsSubmitting(true);
       const res = await register(cleanUsername, password, confirmPassword);
+      setIsSubmitting(false);
       if (res.success) {
         onShowToast(res.message, 'success');
         onClose();
@@ -86,90 +106,98 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div 
-        className="modal-content glass-panel" 
+    <div className="modal-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="Account authentication">
+      <div
+        className="modal-card"
         onClick={(e) => e.stopPropagation()}
-        style={{ padding: '32px', position: 'relative' }}
+        style={{ padding: '34px 32px' }}
       >
-        <button 
+        <button
+          type="button"
+          className="modal-close-btn"
           onClick={onClose}
-          style={{
-            position: 'absolute', top: '20px', right: '20px', background: 'rgba(255, 255, 255, 0.06)',
-            border: '1px solid var(--border-color)', borderRadius: '50%', width: '36px', height: '36px',
-            color: 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer'
-          }}
+          aria-label="Close modal"
         >
           <X size={18} />
         </button>
 
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '6px 14px', background: 'rgba(16, 185, 129, 0.12)', borderRadius: 'var(--radius-full)', color: '#34d399', fontSize: '0.85rem', fontWeight: 600, marginBottom: '12px' }}>
-            <Sparkles size={16} /> Animal Feedback Community
+        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
+          <div
+            className="brand-mark"
+            style={{ margin: '0 auto 14px', width: '48px', height: '48px', borderRadius: '15px' }}
+          >
+            <PawPrint size={22} />
           </div>
-          <h2 style={{ fontSize: '1.75rem', fontWeight: 700, marginBottom: '6px' }}>
-            {mode === 'login' ? 'Welcome Back' : 'Create an Account'}
+          <h2 style={{ fontSize: '1.8rem', fontWeight: 700, marginBottom: '6px' }}>
+            {mode === 'login' ? 'Welcome Back' : 'Join the Journal'}
           </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-            {mode === 'login' ? 'Sign in to post feedback & rate your favorite animals.' : 'Register to join animal lovers worldwide.'}
+          <p style={{ color: 'var(--ink-secondary)', fontSize: '0.9rem' }}>
+            {mode === 'login'
+              ? 'Sign in to rate species and share wildlife observations.'
+              : 'Create your naturalist profile in seconds.'}
           </p>
         </div>
 
-        {/* Tab Switcher */}
-        <div style={{ display: 'flex', background: 'rgba(15, 23, 42, 0.6)', padding: '4px', borderRadius: 'var(--radius-md)', marginBottom: '24px', border: '1px solid var(--border-color)' }}>
+        {/* Segmented Mode Switcher */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '6px',
+            backgroundColor: 'var(--bg-elevated)',
+            padding: '5px',
+            borderRadius: 'var(--radius-full)',
+            marginBottom: '22px',
+          }}
+        >
           <button
-            type="button" onClick={() => handleSwitchMode('login')}
-            style={{ flex: 1, padding: '10px', borderRadius: 'var(--radius-sm)', border: 'none', background: mode === 'login' ? 'var(--accent-emerald)' : 'transparent', color: mode === 'login' ? '#042f2e' : 'var(--text-muted)', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+            type="button"
+            onClick={() => handleSwitchMode('login')}
+            className={mode === 'login' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+            style={{ width: '100%' }}
           >
-            <LogIn size={16} /> Sign In
+            <LogIn size={15} /> Sign In
           </button>
-
           <button
-            type="button" onClick={() => handleSwitchMode('register')}
-            style={{ flex: 1, padding: '10px', borderRadius: 'var(--radius-sm)', border: 'none', background: mode === 'register' ? 'var(--accent-emerald)' : 'transparent', color: mode === 'register' ? '#042f2e' : 'var(--text-muted)', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+            type="button"
+            onClick={() => handleSwitchMode('register')}
+            className={mode === 'register' ? 'btn btn-primary btn-sm' : 'btn btn-ghost btn-sm'}
+            style={{ width: '100%' }}
           >
-            <UserPlus size={16} /> Register
+            <UserPlus size={15} /> Register
           </button>
         </div>
 
         {errorMsg && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '10px',
-            padding: '12px 16px',
-            background: 'rgba(244, 63, 94, 0.15)',
-            border: '1px solid rgba(244, 63, 94, 0.3)',
-            borderRadius: 'var(--radius-sm)',
-            color: '#fda4af',
-            fontSize: '0.875rem',
-            marginBottom: '20px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <AlertCircle size={18} style={{ flexShrink: 0 }} />
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              padding: '12px 14px',
+              backgroundColor: 'var(--accent-rose-soft)',
+              border: '1px solid rgba(201, 59, 82, 0.25)',
+              borderRadius: 'var(--radius-sm)',
+              color: 'var(--accent-rose)',
+              fontSize: '0.85rem',
+              fontWeight: 500,
+              marginBottom: '18px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <AlertCircle size={17} style={{ flexShrink: 0 }} />
               <span>{errorMsg}</span>
             </div>
             {mode === 'register' && errorMsg.toLowerCase().includes('taken') && (
               <button
                 type="button"
-                onClick={() => setMode('login')}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.2)',
-                  border: 'none',
-                  color: '#fff',
-                  borderRadius: '4px',
-                  padding: '4px 10px',
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                  marginLeft: '8px'
-                }}
+                onClick={() => handleSwitchMode('login')}
+                className="btn btn-secondary btn-sm"
+                style={{ padding: '4px 10px', fontSize: '0.76rem' }}
               >
-                Sign In Instead
+                Sign In
               </button>
             )}
           </div>
@@ -177,55 +205,121 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         <form onSubmit={handleSubmit}>
           <div className="input-group">
-            <label className="input-label">Username</label>
+            <label className="input-label" htmlFor="auth-username">
+              Username
+            </label>
             <div className="input-wrapper">
-              <User className="input-icon" size={18} />
+              <User className="input-icon" size={17} />
               <input
-                type="text" className="input-field" placeholder="e.g. WildlifeExplorer"
-                value={username} onChange={(e) => setUsername(e.target.value)} required
+                id="auth-username"
+                type="text"
+                className="input-field has-icon"
+                placeholder="e.g. WildlifeExplorer"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+                required
               />
             </div>
           </div>
 
           <div className="input-group">
-            <label className="input-label">Password</label>
+            <label className="input-label" htmlFor="auth-password">
+              Password
+            </label>
             <div className="input-wrapper">
-              <Lock className="input-icon" size={18} />
+              <Lock className="input-icon" size={17} />
               <input
-                type={showPassword ? 'text' : 'password'} className="input-field" placeholder="Enter password"
-                value={password} onChange={(e) => setPassword(e.target.value)} required
+                id="auth-password"
+                type={showPassword ? 'text' : 'password'}
+                className="input-field has-icon has-toggle"
+                placeholder="Enter password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                required
               />
-              <button type="button" className="input-toggle-btn" style={{ position: 'absolute', right: '12px', background: 'none', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer' }} onClick={() => setShowPassword(!showPassword)}>
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+              <button
+                type="button"
+                className="input-toggle-btn"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
           </div>
 
           {mode === 'register' && (
             <div className="input-group">
-              <label className="input-label">Confirm Password</label>
+              <label className="input-label" htmlFor="auth-confirm-password">
+                Confirm Password
+              </label>
               <div className="input-wrapper">
-                <Lock className="input-icon" size={18} />
+                <Lock className="input-icon" size={17} />
                 <input
-                  type={showConfirmPassword ? 'text' : 'password'} className="input-field" placeholder="Re-enter password"
-                  value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} required
+                  id="auth-confirm-password"
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  className="input-field has-icon has-toggle"
+                  placeholder="Re-enter password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  required
                 />
-                <button type="button" className="input-toggle-btn" style={{ position: 'absolute', right: '12px', background: 'none', border: 'none', color: 'var(--text-subtle)', cursor: 'pointer' }} onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
-                  {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                <button
+                  type="button"
+                  className="input-toggle-btn"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showConfirmPassword ? <EyeOff size={17} /> : <Eye size={17} />}
                 </button>
               </div>
 
               {confirmPassword.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', marginTop: '4px', color: password === confirmPassword ? '#34d399' : '#fda4af' }}>
-                  {password === confirmPassword ? <><CheckCircle2 size={14} /> Passwords match</> : <><AlertCircle size={14} /> Passwords do not match</>}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '0.79rem',
+                    fontWeight: 600,
+                    marginTop: '4px',
+                    color: password === confirmPassword ? 'var(--accent-forest)' : 'var(--accent-rose)',
+                  }}
+                >
+                  {password === confirmPassword ? (
+                    <>
+                      <CheckCircle2 size={14} /> Passwords match
+                    </>
+                  ) : (
+                    <>
+                      <AlertCircle size={14} /> Passwords do not match
+                    </>
+                  )}
                 </div>
               )}
             </div>
           )}
 
-
-          <button type="submit" className="btn btn-primary" style={{ width: '100%', padding: '14px', marginTop: '10px', fontSize: '1rem' }}>
-            {mode === 'login' ? <><LogIn size={18} /> Log In</> : <><UserPlus size={18} /> Complete Registration</>}
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="btn btn-primary btn-lg"
+            style={{ width: '100%', marginTop: '8px' }}
+          >
+            {isSubmitting ? (
+              <span>Please wait...</span>
+            ) : mode === 'login' ? (
+              <>
+                <LogIn size={17} /> <span>Sign In</span>
+              </>
+            ) : (
+              <>
+                <UserPlus size={17} /> <span>Create Account</span>
+              </>
+            )}
           </button>
         </form>
       </div>

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Animal } from '../types';
-import { Star, MessageSquare, MapPin } from 'lucide-react';
+import { Star, MessageSquare, MapPin, Heart, ArrowRight } from 'lucide-react';
 
 interface AnimalCardProps {
   animal: Animal;
@@ -10,133 +10,99 @@ interface AnimalCardProps {
   onClick: () => void;
 }
 
+function getStatusBadgeClass(status?: string): string {
+  const s = (status || '').toLowerCase();
+  if (s.includes('endangered') || s.includes('critical')) return 'badge badge-rose';
+  if (s.includes('vulnerable') || s.includes('threatened')) return 'badge badge-amber';
+  return 'badge badge-forest';
+}
+
 export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, onClick }) => {
-  const avgRating = animal.ratingCount > 0 
-    ? (animal.ratingSum / animal.ratingCount).toFixed(1) 
-    : null;
+  const avgRating =
+    animal.ratingCount > 0 ? (animal.ratingSum / animal.ratingCount).toFixed(1) : null;
 
   return (
-    <div 
-      className="glass-panel"
+    <article
+      className="species-card"
       onClick={onClick}
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        cursor: 'pointer',
-        transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-        position: 'relative'
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
       }}
+      aria-label={`View ${animal.name} details and community reviews`}
     >
-      <div style={{ position: 'relative', width: '100%', height: '240px', overflow: 'hidden', background: '#111827' }}>
-        <img 
-          src={animal.image} 
-          alt={animal.name}
-          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-        />
+      <div className="species-card-media">
+        <img src={animal.image} alt={animal.name} loading="lazy" />
+        <div className="species-card-scrim" />
 
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          background: 'linear-gradient(to top, rgba(11, 15, 25, 0.9) 0%, transparent 60%)'
-        }} />
+        <div className="card-top-bar">
+          <span className="badge badge-overlay">{animal.category}</span>
 
-        <div style={{ position: 'absolute', top: '14px', left: '14px' }}>
-          <span className="badge badge-emerald">{animal.category}</span>
+          <div className="card-rating-badge">
+            <Star
+              size={13}
+              fill={avgRating ? '#f0b443' : 'none'}
+              stroke={avgRating ? '#f0b443' : 'rgba(247,244,237,0.6)'}
+            />
+            <span className="mono">{avgRating ?? 'New'}</span>
+            {avgRating && <span className="rating-count">({animal.ratingCount})</span>}
+          </div>
         </div>
 
-        <div style={{
-          position: 'absolute', top: '14px', right: '14px',
-          display: 'flex', alignItems: 'center', gap: '4px',
-          padding: '4px 10px',
-          background: 'rgba(15, 23, 42, 0.85)',
-          borderRadius: 'var(--radius-full)',
-          border: '1px solid var(--border-color)',
-          fontSize: '0.85rem', fontWeight: 700,
-          color: avgRating ? '#fbbf24' : 'var(--text-subtle)'
-        }}>
-          <Star size={14} fill={avgRating ? '#fbbf24' : 'none'} stroke={avgRating ? '#fbbf24' : 'var(--text-subtle)'} />
-          <span>{avgRating ?? 'No ratings'}</span>
-          {avgRating && (
-            <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', fontWeight: 400 }}>
-              ({animal.ratingCount})
+        <div className="card-habitat-strip">
+          <div className="card-habitat-text">
+            <MapPin size={13} style={{ flexShrink: 0, color: '#9ee6c7' }} />
+            <span>{animal.habitat}</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="species-card-body">
+        <div className="species-card-header">
+          <div>
+            <h3 className="species-card-title">{animal.name}</h3>
+            <p className="species-card-scientific">{animal.scientificName}</p>
+          </div>
+          {animal.conservationStatus && (
+            <span className={getStatusBadgeClass(animal.conservationStatus)} style={{ flexShrink: 0 }}>
+              {animal.conservationStatus}
             </span>
           )}
         </div>
 
-        <div style={{
-          position: 'absolute',
-          bottom: '12px',
-          left: '16px',
-          right: '16px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          fontSize: '0.8rem',
-          color: 'var(--text-muted)'
-        }}>
-          <MapPin size={14} style={{ color: 'var(--accent-teal)' }} />
-          <span>{animal.habitat}</span>
-        </div>
-      </div>
+        <p className="species-card-desc">{animal.description}</p>
 
-      <div style={{ padding: '20px', flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <div>
-          <h3 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
-            {animal.name}
-          </h3>
-          <p style={{ fontSize: '0.8rem', fontStyle: 'italic', color: 'var(--accent-teal)', margin: 0 }}>
-            {animal.scientificName}
-          </p>
-        </div>
+        {animal.tags && animal.tags.length > 0 && (
+          <div className="species-tags">
+            {animal.tags.slice(0, 3).map((tag) => (
+              <span key={tag} className="tag-chip">
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
 
-        <p style={{
-          fontSize: '0.875rem',
-          color: 'var(--text-muted)',
-          lineHeight: 1.5,
-          display: '-webkit-box',
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: 'vertical',
-          overflow: 'hidden',
-          textOverflow: 'ellipsis',
-          margin: 0
-        }}>
-          {animal.description}
-        </p>
-
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {animal.tags?.map(tag => (
-            <span key={tag} style={{
-              fontSize: '0.75rem',
-              padding: '2px 8px',
-              borderRadius: 'var(--radius-sm)',
-              background: 'rgba(255, 255, 255, 0.05)',
-              color: 'var(--text-muted)',
-              border: '1px solid rgba(255, 255, 255, 0.05)'
-            }}>
-              #{tag}
+        <div className="species-card-footer">
+          <div className="card-metrics">
+            <span className="card-metric" title="Community reviews">
+              <MessageSquare size={14} style={{ color: 'var(--accent-forest)' }} />
+              <span className="mono">{commentCount}</span>
             </span>
-          ))}
-        </div>
-
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginTop: 'auto',
-          paddingTop: '12px',
-          borderTop: '1px solid var(--border-color)'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-            <MessageSquare size={16} style={{ color: 'var(--accent-emerald)' }} />
-            <span>{commentCount > 0 ? `${commentCount} ${commentCount === 1 ? 'Review' : 'Reviews'}` : 'No reviews yet'}</span>
+            <span className="card-metric" title="Community likes">
+              <Heart size={14} style={{ color: 'var(--accent-terracotta)' }} />
+              <span className="mono">{animal.likeCount || 0}</span>
+            </span>
           </div>
 
-          <span style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--accent-emerald)' }}>
-            View & Rate &rarr;
+          <span className="card-cta-link">
+            Inspect <ArrowRight size={14} />
           </span>
         </div>
       </div>
-    </div>
+    </article>
   );
 };

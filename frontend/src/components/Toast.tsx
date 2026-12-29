@@ -19,26 +19,30 @@ export const Toast: React.FC<ToastProps> = ({ toast, onClose }) => {
 
   if (!toast) return null;
 
-  const bgColors = {
-    success: 'rgba(16, 185, 129, 0.95)',
-    error: 'rgba(244, 63, 94, 0.95)',
-    info: 'rgba(6, 182, 212, 0.95)'
-  };
-
-  const Icon = toast.type === 'success' ? CheckCircle2 : toast.type === 'error' ? AlertCircle : Info;
+  const type = toast.type || 'info';
+  const Icon = type === 'success' ? CheckCircle2 : type === 'error' ? AlertCircle : Info;
+  const iconColor =
+    type === 'success' ? '#49b889' : type === 'error' ? '#f0657a' : '#e38654';
 
   return (
-    <div style={{
-      position: 'fixed', bottom: '24px', right: '24px', zIndex: 2000,
-      display: 'flex', alignItems: 'center', gap: '12px', padding: '14px 20px',
-      background: bgColors[toast.type || 'info'], backdropFilter: 'blur(12px)',
-      color: '#fff', borderRadius: 'var(--radius-md)', boxShadow: '0 10px 30px rgba(0, 0, 0, 0.4)',
-      fontWeight: 600, fontSize: '0.9rem', maxWidth: '400px'
-    }}>
-      <Icon size={20} style={{ flexShrink: 0 }} />
+    <div className={`toast-banner toast-${type}`} role="status" aria-live="polite">
+      <Icon size={19} style={{ flexShrink: 0, color: iconColor }} />
       <span style={{ flex: 1 }}>{toast.message}</span>
-      <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#fff', cursor: 'pointer' }}>
-        <X size={16} />
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Dismiss notification"
+        style={{
+          background: 'none',
+          border: 'none',
+          color: 'inherit',
+          opacity: 0.7,
+          cursor: 'pointer',
+          display: 'flex',
+          padding: '2px',
+        }}
+      >
+        <X size={15} />
       </button>
     </div>
   );
