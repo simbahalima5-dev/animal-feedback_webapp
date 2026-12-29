@@ -28,6 +28,8 @@ import {
   Turtle,
   Dog,
   Layers,
+  Award,
+  ArrowRight,
 } from 'lucide-react';
 
 const CATEGORIES = ['All', 'Mammals', 'Birds', 'Marine Life', 'Reptiles', 'Pets'];
@@ -58,17 +60,38 @@ function getStatusBadgeClass(status?: string): string {
   return 'badge badge-forest';
 }
 
+function formatReviewDate(comment: Comment): string {
+  if (comment.timestamp) return comment.timestamp;
+  if (comment.createdAt) {
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(new Date(comment.createdAt));
+    } catch {
+      return 'Recently';
+    }
+  }
+  return 'Recently';
+}
+
 export default function HomePage() {
   const { currentUser } = useAuth();
 
   const [animals, setAnimals] = useState<Animal[]>([]);
   const [commentsMap, setCommentsMap] = useState<Record<string, Comment[]>>({});
   const [loading, setLoading] = useState<boolean>(true);
+  const [commentsLoading, setCommentsLoading] = useState<boolean>(true);
 
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [activeCategory, setActiveCategory] = useState<string>('All');
   const [sortBy, setSortBy] = useState<SortOption>('featured');
   const [spotlightIndex, setSpotlightIndex] = useState<number>(0);
+
+  // Front-page community reviews filter state
+  const [feedStarFilter, setFeedStarFilter] = useState<string>('ALL');
+  const [feedAnimalFilter, setFeedAnimalFilter] = useState<string>('ALL');
 
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
 
@@ -98,16 +121,60 @@ export default function HomePage() {
     setToast({ message, type });
   }, []);
 
+  // Load all comments for all loaded animals immediately on page open
+  const loadAllComments = useCallback(async (animalList: Animal[]) => {
+    setCommentsLoading(true);
+    try {
+      // Fast single-request path when backend supports GET /api/comments
+      const all = await commentsApi.getAll();
+      const grouped: Record<string, Comment[]> = {};
+      animalList.forEach((a) => {
+        const id = a._id || a.id || '';
+        if (id) grouped[id] = [];
+      });
+      all.forEach((c) => {
+        const key = String(c.animalId);
+        if (!grouped[key]) grouped[key] = [];
+        grouped[key].push(c);
+      });
+      setCommentsMap(grouped);
+    } catch {
+      // Seamless fallback for existing backend instances: fetch comments per animal in parallel
+      const entries = await Promise.all(
+        animalList.map(async (animal) => {
+          const id = animal._id || animal.id || '';
+          if (!id) return [id, [] as Comment[]] as const;
+          try {
+            const list = await commentsApi.getByAnimal(id);
+            return [id, list] as const;
+          } catch {
+            return [id, [] as Comment[]] as const;
+          }
+        })
+      );
+      const grouped: Record<string, Comment[]> = {};
+      entries.forEach(([id, list]) => {
+        if (id) grouped[id] = list;
+      });
+      setCommentsMap(grouped);
+    } finally {
+      setCommentsLoading(false);
+    }
+  }, []);
+
   const loadAnimals = useCallback(async () => {
     try {
       const data = await animalsApi.getAll(activeCategory, searchTerm);
       setAnimals(data);
+      // Immediately load ratings & comments for all animals on the front page
+      await loadAllComments(data);
     } catch (err) {
       console.error('Failed to load animals:', err);
+      setCommentsLoading(false);
     } finally {
       setLoading(false);
     }
-  }, [activeCategory, searchTerm]);
+  }, [activeCategory, searchTerm, loadAllComments]);
 
   useEffect(() => {
     loadAnimals();
@@ -176,20 +243,24 @@ export default function HomePage() {
           : null
       );
 
-      loadAnimals();
+      setAnimals((prev) =>
+        prev.map((a) =>
+          (a._id || a.id) === animalId
+            ? { ...a, ratingCount: a.ratingCount + 1, ratingSum: a.ratingSum + payload.rating }
+            : a
+        )
+      );
     } catch (err: any) {
       showToast(err?.response?.data?.message || err.message || 'Failed to submit comment.', 'error');
     }
   };
 
-  const handleLikeComment = async (commentId: string) => {
-    if (!selectedAnimal) return;
+  const handleLikeCommentForAnimal = async (animalId: string, commentId: string) => {
     if (!currentUser) {
       handleOpenAuth('login');
       showToast('Sign in to mark reviews as helpful.', 'info');
       return;
     }
-    const animalId = selectedAnimal._id || selectedAnimal.id || '';
 
     try {
       const updated = await commentsApi.toggleLike(commentId);
@@ -200,6 +271,12 @@ export default function HomePage() {
     } catch (err: any) {
       showToast(err?.response?.data?.message || err.message || 'Failed to upvote.', 'error');
     }
+  };
+
+  const handleLikeComment = async (commentId: string) => {
+    if (!selectedAnimal) return;
+    const animalId = selectedAnimal._id || selectedAnimal.id || '';
+    await handleLikeCommentForAnimal(animalId, commentId);
   };
 
   const handleDeleteComment = async (commentId: string) => {
@@ -224,10 +301,20 @@ export default function HomePage() {
               }
             : null
         );
+        setAnimals((prev) =>
+          prev.map((a) =>
+            (a._id || a.id) === animalId
+              ? {
+                  ...a,
+                  ratingCount: Math.max(0, a.ratingCount - 1),
+                  ratingSum: Math.max(0, a.ratingSum - existing.rating),
+                }
+              : a
+          )
+        );
       }
 
       showToast('Review removed.', 'info');
-      loadAnimals();
     } catch (err: any) {
       showToast(err?.response?.data?.message || err.message || 'Failed to delete comment.', 'error');
     }
@@ -252,27 +339,67 @@ export default function HomePage() {
   const handleLikeAnimal = async (animalId: string) => {
     try {
       const res = await animalsApi.likeAnimal(animalId);
-      setSelectedAnimal((prev) => {
-        if (!prev) return null;
-        const username = currentUser?.username;
-        const currentLikedBy = prev.likedBy || [];
+      const username = currentUser?.username;
+
+      const applyLikeUpdate = (animal: Animal): Animal => {
+        const currentLikedBy = animal.likedBy || [];
         let nextLikedBy = currentLikedBy;
         if (username) {
           nextLikedBy = res.liked
             ? Array.from(new Set([...currentLikedBy, username]))
             : currentLikedBy.filter((u) => u !== username);
         }
-        return {
-          ...prev,
-          likeCount: res.likeCount,
-          likedBy: nextLikedBy,
-        };
-      });
-      loadAnimals();
+        return { ...animal, likeCount: res.likeCount, likedBy: nextLikedBy };
+      };
+
+      setSelectedAnimal((prev) => (prev ? applyLikeUpdate(prev) : null));
+      setAnimals((prev) => prev.map((a) => ((a._id || a.id) === animalId ? applyLikeUpdate(a) : a)));
     } catch (err: any) {
       showToast(err?.response?.data?.message || err.message || 'Failed to like animal.', 'error');
     }
   };
+
+  // Lookup map of animals by ID
+  const animalsById = useMemo(() => {
+    const map: Record<string, Animal> = {};
+    animals.forEach((a) => {
+      const id = a._id || a.id || '';
+      if (id) map[id] = a;
+    });
+    return map;
+  }, [animals]);
+
+  // Flat list of ALL comments across all currently loaded animals, newest first
+  const allComments = useMemo(() => {
+    const combined: Comment[] = [];
+    const seen = new Set<string>();
+    animals.forEach((animal) => {
+      const id = animal._id || animal.id || '';
+      const list = commentsMap[id] || [];
+      list.forEach((c) => {
+        const cid = c._id || c.id || `${id}-${c.username}-${c.createdAt || c.text}`;
+        if (!seen.has(cid)) {
+          seen.add(cid);
+          combined.push(c);
+        }
+      });
+    });
+
+    return combined.sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
+  }, [animals, commentsMap]);
+
+  // Filtered community feed on front page
+  const filteredFeedComments = useMemo(() => {
+    return allComments.filter((c) => {
+      const matchesStar = feedStarFilter === 'ALL' || c.rating === parseInt(feedStarFilter, 10);
+      const matchesAnimal = feedAnimalFilter === 'ALL' || String(c.animalId) === feedAnimalFilter;
+      return matchesStar && matchesAnimal;
+    });
+  }, [allComments, feedStarFilter, feedAnimalFilter]);
 
   // Featured carousel items
   const featuredAnimals = useMemo(() => {
@@ -282,6 +409,9 @@ export default function HomePage() {
 
   const safeSpotlightIndex = featuredAnimals.length > 0 ? spotlightIndex % featuredAnimals.length : 0;
   const featuredAnimal = featuredAnimals[safeSpotlightIndex];
+  const featuredComments = featuredAnimal
+    ? commentsMap[featuredAnimal._id || featuredAnimal.id || ''] || []
+    : [];
 
   // Sorted animals
   const sortedAnimals = useMemo(() => {
@@ -294,7 +424,11 @@ export default function HomePage() {
           return avgB - avgA || b.ratingCount - a.ratingCount;
         });
       case 'reviews':
-        return list.sort((a, b) => (b.ratingCount || 0) - (a.ratingCount || 0));
+        return list.sort((a, b) => {
+          const countA = (commentsMap[a._id || a.id || ''] || []).length || a.ratingCount || 0;
+          const countB = (commentsMap[b._id || b.id || ''] || []).length || b.ratingCount || 0;
+          return countB - countA;
+        });
       case 'likes':
         return list.sort((a, b) => (b.likeCount || 0) - (a.likeCount || 0));
       case 'name':
@@ -303,13 +437,27 @@ export default function HomePage() {
       default:
         return list;
     }
-  }, [animals, sortBy]);
+  }, [animals, sortBy, commentsMap]);
 
   // Community totals
-  const totalReviews = useMemo(
+  const totalRatingCount = useMemo(
     () => animals.reduce((sum, a) => sum + (a.ratingCount || 0), 0),
     [animals]
   );
+  const totalRatingSum = useMemo(
+    () => animals.reduce((sum, a) => sum + (a.ratingSum || 0), 0),
+    [animals]
+  );
+  const overallAvgRating = useMemo(() => {
+    if (totalRatingCount > 0) return (totalRatingSum / totalRatingCount).toFixed(1);
+    if (allComments.length > 0) {
+      const sum = allComments.reduce((acc, c) => acc + (c.rating || 0), 0);
+      return (sum / allComments.length).toFixed(1);
+    }
+    return null;
+  }, [totalRatingCount, totalRatingSum, allComments]);
+
+  const totalCommentsCount = allComments.length > 0 ? allComments.length : totalRatingCount;
   const totalLikes = useMemo(
     () => animals.reduce((sum, a) => sum + (a.likeCount || 0), 0),
     [animals]
@@ -323,6 +471,8 @@ export default function HomePage() {
     setSearchTerm('');
     setActiveCategory('All');
     setSortBy('featured');
+    setFeedStarFilter('ALL');
+    setFeedAnimalFilter('ALL');
   };
 
   return (
@@ -360,6 +510,20 @@ export default function HomePage() {
                 <h1 className="hero-title">{featuredAnimal.name}</h1>
                 <p className="hero-scientific">{featuredAnimal.scientificName}</p>
                 <p className="hero-desc">{featuredAnimal.description}</p>
+
+                {featuredComments.length > 0 && (
+                  <div className="hero-quote-box">
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px', gap: '8px' }}>
+                      <span style={{ fontWeight: 700, color: 'var(--ink-primary)', fontSize: '0.78rem' }}>
+                        Latest from @{featuredComments[0].username}
+                      </span>
+                      <span className="mono" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: 'var(--accent-amber)', fontWeight: 700, fontSize: '0.76rem' }}>
+                        <Star size={11} fill="currentColor" stroke="none" /> {featuredComments[0].rating}.0
+                      </span>
+                    </div>
+                    <p style={{ margin: 0, lineHeight: 1.45 }}>&ldquo;{featuredComments[0].text}&rdquo;</p>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -486,7 +650,7 @@ export default function HomePage() {
                 {searchTerm
                   ? `Showing matches for "${searchTerm}"`
                   : activeCategory === 'All'
-                  ? 'Explore habitats, log field observations, and rate remarkable wildlife.'
+                  ? 'All species, live star ratings, and community comments at a glance.'
                   : `Browsing ${activeCategory} documented by the community.`}
               </p>
             </div>
@@ -498,16 +662,21 @@ export default function HomePage() {
                 <span>Species</span>
               </div>
               <div className="stat-divider" />
-              <div className="stat-item">
+              <a
+                href="#community-reviews"
+                className="stat-item"
+                style={{ textDecoration: 'none', color: 'inherit' }}
+                title="Jump to all community comments"
+              >
                 <MessageSquare size={15} style={{ color: 'var(--accent-terracotta)' }} />
-                <strong>{totalReviews}</strong>
-                <span>Reviews</span>
-              </div>
+                <strong>{totalCommentsCount}</strong>
+                <span>Comments</span>
+              </a>
               <div className="stat-divider" />
               <div className="stat-item">
-                <Heart size={15} style={{ color: 'var(--accent-rose)' }} />
-                <strong>{totalLikes}</strong>
-                <span>Likes</span>
+                <Star size={15} fill="var(--accent-amber)" stroke="var(--accent-amber)" />
+                <strong>{overallAvgRating ?? '—'}</strong>
+                <span>Avg Rating</span>
               </div>
             </div>
           </div>
@@ -551,7 +720,7 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Species Grid / Skeletons / Empty State */}
+        {/* All Animals Grid (with Ratings & Inline Comments on every card) */}
         {loading ? (
           <div className="species-grid" aria-busy="true" aria-label="Loading species">
             {Array.from({ length: 6 }).map((_, idx) => (
@@ -569,7 +738,7 @@ export default function HomePage() {
                   <div className="skeleton" style={{ height: '22px', width: '65%' }} />
                   <div className="skeleton" style={{ height: '14px', width: '42%' }} />
                   <div className="skeleton" style={{ height: '38px', width: '100%' }} />
-                  <div className="skeleton" style={{ height: '18px', width: '50%', marginTop: '8px' }} />
+                  <div className="skeleton" style={{ height: '54px', width: '100%' }} />
                 </div>
               </div>
             ))}
@@ -596,16 +765,260 @@ export default function HomePage() {
           </div>
         ) : (
           <div className="species-grid">
-            {sortedAnimals.map((animal) => (
-              <AnimalCard
-                key={animal._id || animal.id}
-                animal={animal}
-                commentCount={animal.ratingCount || 0}
-                onClick={() => handleOpenAnimal(animal)}
-              />
-            ))}
+            {sortedAnimals.map((animal) => {
+              const animalId = animal._id || animal.id || '';
+              return (
+                <AnimalCard
+                  key={animalId}
+                  animal={animal}
+                  comments={commentsMap[animalId] || []}
+                  onClick={() => handleOpenAnimal(animal)}
+                />
+              );
+            })}
           </div>
         )}
+
+        {/* Front-Page All Community Ratings & Comments Stream */}
+        <section id="community-reviews" className="reviews-section" aria-label="All community ratings and comments">
+          <div className="discovery-top">
+            <div>
+              <h2 className="section-heading">
+                Community <em>Ratings &amp; Comments</em>
+              </h2>
+              <p className="section-subheading">
+                Live observations and star ratings shared across every animal in the directory.
+              </p>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <select
+                aria-label="Filter comments by animal"
+                className="sort-select"
+                value={feedAnimalFilter}
+                onChange={(e) => setFeedAnimalFilter(e.target.value)}
+              >
+                <option value="ALL">All Animals ({animals.length})</option>
+                {animals.map((a) => {
+                  const id = a._id || a.id || '';
+                  const count = (commentsMap[id] || []).length;
+                  return (
+                    <option key={id} value={id}>
+                      {a.name} ({count})
+                    </option>
+                  );
+                })}
+              </select>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                {['ALL', '5', '4', '3', '2', '1'].map((val) => (
+                  <button
+                    key={val}
+                    type="button"
+                    className={`tag-option ${feedStarFilter === val ? 'selected' : ''}`}
+                    style={{ padding: '5px 12px', fontSize: '0.78rem' }}
+                    onClick={() => setFeedStarFilter(val)}
+                  >
+                    {val === 'ALL' ? 'All Stars' : `${val}★`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Community KPI Summary Cards */}
+          <div className="reviews-summary-grid">
+            <div className="summary-kpi-card">
+              <div
+                className="summary-kpi-icon"
+                style={{ backgroundColor: 'var(--accent-amber-soft)', color: 'var(--accent-amber)' }}
+              >
+                <Star size={20} fill="currentColor" />
+              </div>
+              <div>
+                <div className="summary-kpi-value">{overallAvgRating ? `${overallAvgRating} / 5` : 'No ratings'}</div>
+                <div className="summary-kpi-label">Overall Community Rating</div>
+              </div>
+            </div>
+
+            <div className="summary-kpi-card">
+              <div
+                className="summary-kpi-icon"
+                style={{ backgroundColor: 'var(--accent-forest-soft)', color: 'var(--accent-forest)' }}
+              >
+                <MessageSquare size={20} />
+              </div>
+              <div>
+                <div className="summary-kpi-value">{allComments.length}</div>
+                <div className="summary-kpi-label">Total Comments Posted</div>
+              </div>
+            </div>
+
+            <div className="summary-kpi-card">
+              <div
+                className="summary-kpi-icon"
+                style={{ backgroundColor: 'var(--accent-terracotta-soft)', color: 'var(--accent-terracotta)' }}
+              >
+                <Award size={20} />
+              </div>
+              <div>
+                <div className="summary-kpi-value">
+                  {animals.filter((a) => (commentsMap[a._id || a.id || ''] || []).length > 0 || a.ratingCount > 0).length} / {animals.length}
+                </div>
+                <div className="summary-kpi-label">Species Reviewed</div>
+              </div>
+            </div>
+
+            <div className="summary-kpi-card">
+              <div
+                className="summary-kpi-icon"
+                style={{ backgroundColor: 'var(--accent-rose-soft)', color: 'var(--accent-rose)' }}
+              >
+                <Heart size={20} fill="currentColor" />
+              </div>
+              <div>
+                <div className="summary-kpi-value">{totalLikes}</div>
+                <div className="summary-kpi-label">Total Species Likes</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Comments Stream */}
+          {commentsLoading ? (
+            <div className="reviews-feed-grid" aria-busy="true">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="feed-review-card">
+                  <div className="skeleton" style={{ height: '30px', width: '48%' }} />
+                  <div className="skeleton" style={{ height: '18px', width: '75%' }} />
+                  <div className="skeleton" style={{ height: '48px', width: '100%' }} />
+                </div>
+              ))}
+            </div>
+          ) : filteredFeedComments.length === 0 ? (
+            <div className="empty-state" style={{ padding: '48px 24px' }}>
+              <div className="empty-state-icon">
+                <MessageSquare size={24} />
+              </div>
+              <h3 style={{ fontSize: '1.25rem' }}>
+                {allComments.length === 0
+                  ? 'No community comments yet'
+                  : 'No comments match the selected filter'}
+              </h3>
+              <p style={{ color: 'var(--ink-secondary)', maxWidth: '44ch', fontSize: '0.9rem' }}>
+                {allComments.length === 0
+                  ? 'Click any animal above to leave the very first rating and observation.'
+                  : 'Reset the star or animal filter to see all community feedback.'}
+              </p>
+              {allComments.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFeedStarFilter('ALL');
+                    setFeedAnimalFilter('ALL');
+                  }}
+                  className="btn btn-secondary btn-sm"
+                >
+                  Show All Comments
+                </button>
+              ) : (
+                featuredAnimal && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenAnimal(featuredAnimal)}
+                    className="btn btn-primary btn-sm"
+                  >
+                    Review {featuredAnimal.name}
+                  </button>
+                )
+              )}
+            </div>
+          ) : (
+            <div className="reviews-feed-grid">
+              {filteredFeedComments.map((comment) => {
+                const commentId = comment._id || comment.id || '';
+                const linkedAnimal = animalsById[String(comment.animalId)];
+                const isLiked = Boolean(currentUser && comment.likedBy?.includes(currentUser.username));
+
+                return (
+                  <article key={commentId} className="feed-review-card">
+                    <div className="review-card-header">
+                      {linkedAnimal ? (
+                        <button
+                          type="button"
+                          className="feed-animal-pill"
+                          onClick={() => handleOpenAnimal(linkedAnimal)}
+                        >
+                          <img
+                            src={linkedAnimal.image}
+                            alt={linkedAnimal.name}
+                            className="feed-animal-thumb"
+                          />
+                          <span>{linkedAnimal.name}</span>
+                          <ArrowRight size={13} />
+                        </button>
+                      ) : (
+                        <span className="badge badge-forest">Wildlife Review</span>
+                      )}
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        {comment.tag && <span className="badge badge-forest">#{comment.tag}</span>}
+                        <span className="badge badge-amber mono">
+                          <Star size={11} fill="currentColor" stroke="none" /> {comment.rating}.0
+                        </span>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div
+                        className="user-avatar"
+                        style={{
+                          width: '34px',
+                          height: '34px',
+                          backgroundColor: comment.avatarColor || '#1b4d3e',
+                        }}
+                      >
+                        {comment.username.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 700 }}>@{comment.username}</div>
+                        <div style={{ fontSize: '0.73rem', color: 'var(--ink-muted)' }}>
+                          {formatReviewDate(comment)}
+                        </div>
+                      </div>
+                    </div>
+
+                    <p style={{ fontSize: '0.92rem', color: 'var(--ink-primary)', lineHeight: 1.6, margin: 0 }}>
+                      {comment.text}
+                    </p>
+
+                    <div className="review-card-footer" style={{ marginTop: 'auto' }}>
+                      <button
+                        type="button"
+                        className={`helpful-btn ${isLiked ? 'liked' : ''}`}
+                        onClick={() => handleLikeCommentForAnimal(String(comment.animalId), commentId)}
+                      >
+                        <Heart size={14} fill={isLiked ? 'currentColor' : 'none'} />
+                        <span className="mono">{comment.likes || 0}</span>
+                        <span>Helpful</span>
+                      </button>
+
+                      {linkedAnimal && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          onClick={() => handleOpenAnimal(linkedAnimal)}
+                          style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+                        >
+                          Open Dossier <ArrowRight size={13} />
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
       </main>
 
       <footer className="site-footer">

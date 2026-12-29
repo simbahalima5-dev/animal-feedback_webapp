@@ -1,11 +1,21 @@
-﻿import { Router, Request, Response } from 'express';
+import { Router, Request, Response } from 'express';
 import Comment from '../models/Comment';
 import Animal from '../models/Animal';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
 
 const router = Router();
 
-// GET COMMENTS FOR AN ANIMAL â€” returns real DB data only, empty array if none
+// GET ALL COMMENTS ACROSS ALL ANIMALS — returns newest first
+router.get('/comments', async (_req: Request, res: Response) => {
+  try {
+    const comments = await Comment.find().sort({ createdAt: -1 });
+    return res.json(comments);
+  } catch (err: any) {
+    res.status(500).json({ message: 'Error fetching all comments: ' + err.message });
+  }
+});
+
+// GET COMMENTS FOR AN ANIMAL — returns real DB data only, empty array if none
 router.get('/animals/:animalId/comments', async (req: Request, res: Response) => {
   try {
     const { animalId } = req.params;

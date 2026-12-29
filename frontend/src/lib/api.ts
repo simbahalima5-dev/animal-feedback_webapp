@@ -110,6 +110,11 @@ export const ratingsApi = {
 
 // COMMENTS & FEEDBACK API
 export const commentsApi = {
+  getAll: async (): Promise<Comment[]> => {
+    const res = await api.get<Comment[]>('/comments');
+    return res.data;
+  },
+
   getByAnimal: async (animalId: string): Promise<Comment[]> => {
     const res = await api.get<Comment[]>(`/animals/${animalId}/comments`);
     return res.data;

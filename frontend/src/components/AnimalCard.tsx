@@ -1,12 +1,12 @@
 'use client';
 
 import React from 'react';
-import { Animal } from '../types';
+import { Animal, Comment } from '../types';
 import { Star, MessageSquare, MapPin, Heart, ArrowRight } from 'lucide-react';
 
 interface AnimalCardProps {
   animal: Animal;
-  commentCount: number;
+  comments: Comment[];
   onClick: () => void;
 }
 
@@ -17,9 +17,18 @@ function getStatusBadgeClass(status?: string): string {
   return 'badge badge-forest';
 }
 
-export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, onClick }) => {
-  const avgRating =
-    animal.ratingCount > 0 ? (animal.ratingSum / animal.ratingCount).toFixed(1) : null;
+export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, comments, onClick }) => {
+  const totalRatingCount = animal.ratingCount > 0 ? animal.ratingCount : comments.length;
+  const totalRatingSum =
+    animal.ratingCount > 0
+      ? animal.ratingSum
+      : comments.reduce((sum, c) => sum + (c.rating || 0), 0);
+
+  const avgNumeric = totalRatingCount > 0 ? totalRatingSum / totalRatingCount : 0;
+  const avgRating = totalRatingCount > 0 ? avgNumeric.toFixed(1) : null;
+  const roundedStars = Math.round(avgNumeric);
+  const previewComments = comments.slice(0, 2);
+  const remainingCount = Math.max(0, comments.length - previewComments.length);
 
   return (
     <article
@@ -49,7 +58,7 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, on
               stroke={avgRating ? '#f0b443' : 'rgba(247,244,237,0.6)'}
             />
             <span className="mono">{avgRating ?? 'New'}</span>
-            {avgRating && <span className="rating-count">({animal.ratingCount})</span>}
+            {avgRating && <span className="rating-count">({totalRatingCount})</span>}
           </div>
         </div>
 
@@ -76,6 +85,32 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, on
 
         <p className="species-card-desc">{animal.description}</p>
 
+        {/* Front-Page Visible Star Rating Strip */}
+        <div className="card-rating-row" aria-label={avgRating ? `Rated ${avgRating} out of 5` : 'No ratings yet'}>
+          <div className="card-stars-group">
+            {[1, 2, 3, 4, 5].map((star) => (
+              <Star
+                key={star}
+                size={14}
+                fill={star <= roundedStars ? 'var(--accent-amber)' : 'none'}
+                stroke={star <= roundedStars ? 'var(--accent-amber)' : 'var(--ink-muted)'}
+              />
+            ))}
+          </div>
+          <div className="card-rating-summary">
+            {avgRating ? (
+              <>
+                <strong>{avgRating} / 5</strong>
+                <span>
+                  ({totalRatingCount} {totalRatingCount === 1 ? 'rating' : 'ratings'})
+                </span>
+              </>
+            ) : (
+              <span>No ratings yet</span>
+            )}
+          </div>
+        </div>
+
         {animal.tags && animal.tags.length > 0 && (
           <div className="species-tags">
             {animal.tags.slice(0, 3).map((tag) => (
@@ -86,11 +121,69 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, on
           </div>
         )}
 
+        {/* Front-Page Visible Comments Preview */}
+        <div className="card-comments-box">
+          <div className="card-comments-heading">
+            <span>Recent Comments</span>
+            <span>{comments.length} total</span>
+          </div>
+
+          {previewComments.length > 0 ? (
+            <>
+              {previewComments.map((comment) => {
+                const cid = comment._id || comment.id || `${comment.username}-${comment.text.slice(0, 12)}`;
+                return (
+                  <div key={cid} className="card-comment-item">
+                    <div className="card-comment-meta">
+                      <span className="card-comment-author">
+                        <span
+                          className="card-comment-avatar"
+                          style={{ backgroundColor: comment.avatarColor || '#1b4d3e' }}
+                        >
+                          {comment.username.charAt(0).toUpperCase()}
+                        </span>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          @{comment.username}
+                        </span>
+                      </span>
+
+                      <span
+                        className="mono"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          color: 'var(--accent-amber)',
+                          fontWeight: 700,
+                          fontSize: '0.74rem',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Star size={11} fill="currentColor" stroke="none" />
+                        {comment.rating}
+                      </span>
+                    </div>
+                    <p className="card-comment-text">&ldquo;{comment.text}&rdquo;</p>
+                  </div>
+                );
+              })}
+
+              {remainingCount > 0 && (
+                <span className="card-comments-more">
+                  +{remainingCount} more {remainingCount === 1 ? 'comment' : 'comments'} — click to read all
+                </span>
+              )}
+            </>
+          ) : (
+            <p className="card-comments-empty">No comments yet — click to write the first review.</p>
+          )}
+        </div>
+
         <div className="species-card-footer">
           <div className="card-metrics">
-            <span className="card-metric" title="Community reviews">
+            <span className="card-metric" title="Community comments">
               <MessageSquare size={14} style={{ color: 'var(--accent-forest)' }} />
-              <span className="mono">{commentCount}</span>
+              <span className="mono">{comments.length}</span>
             </span>
             <span className="card-metric" title="Community likes">
               <Heart size={14} style={{ color: 'var(--accent-terracotta)' }} />
@@ -99,7 +192,7 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, commentCount, on
           </div>
 
           <span className="card-cta-link">
-            Inspect <ArrowRight size={14} />
+            Rate &amp; Comment <ArrowRight size={14} />
           </span>
         </div>
       </div>
