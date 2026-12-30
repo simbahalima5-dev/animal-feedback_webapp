@@ -10,6 +10,7 @@ import { AnimalDetailModal } from '../components/AnimalDetailModal';
 import { AuthModal } from '../components/AuthModal';
 import { AddAnimalModal } from '../components/AddAnimalModal';
 import { Toast } from '../components/Toast';
+import { filterFallbackAnimals, handleAnimalImageError, resolveAnimalImage } from '../data/fallbackAnimals';
 import {
   Sparkles,
   Star,
@@ -83,6 +84,7 @@ export default function HomePage() {
   const [commentsMap, setCommentsMap] = useState<Record<string, Comment[]>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [commentsLoading, setCommentsLoading] = useState<boolean>(true);
+  const [isOfflineMode, setIsOfflineMode] = useState<boolean>(false);
 
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [activeCategory, setActiveCategory] = useState<string>('All');
@@ -165,11 +167,25 @@ export default function HomePage() {
   const loadAnimals = useCallback(async () => {
     try {
       const data = await animalsApi.getAll(activeCategory, searchTerm);
+      const isUnfiltered = activeCategory === 'All' && !searchTerm.trim();
+      if (isUnfiltered && data.length === 0) {
+        // Database is empty: show the built-in catalog so pictures always appear
+        setIsOfflineMode(true);
+        setAnimals(filterFallbackAnimals(activeCategory, searchTerm));
+        setCommentsMap({});
+        setCommentsLoading(false);
+        return;
+      }
+      setIsOfflineMode(data.some((a) => String(a._id || a.id || '').startsWith('seed-')));
       setAnimals(data);
       // Immediately load ratings & comments for all animals on the front page
       await loadAllComments(data);
     } catch (err) {
-      console.error('Failed to load animals:', err);
+      console.error('Failed to load animals from API, using built-in catalog:', err);
+      // Backend / database unreachable: fall back to built-in animals with local pictures
+      setIsOfflineMode(true);
+      setAnimals(filterFallbackAnimals(activeCategory, searchTerm));
+      setCommentsMap({});
       setCommentsLoading(false);
     } finally {
       setLoading(false);
@@ -212,7 +228,7 @@ export default function HomePage() {
   const handleOpenAnimal = (animal: Animal) => {
     const animalId = animal._id || animal.id || '';
     setSelectedAnimal(animal);
-    if (animalId) {
+    if (animalId && !animalId.startsWith('seed-')) {
       loadCommentsForAnimal(animalId);
     }
   };
@@ -225,6 +241,38 @@ export default function HomePage() {
   const handleAddComment = async (payload: { rating: number; tag: string; text: string; avatarColor?: string }) => {
     if (!selectedAnimal) return;
     const animalId = selectedAnimal._id || selectedAnimal.id || '';
+    if (animalId.startsWith('seed-')) {
+      const localComment: Comment = {
+        _id: `local-${Date.now()}`,
+        animalId,
+        username: currentUser?.username || 'guest',
+        avatarColor: payload.avatarColor || currentUser?.avatarColor || '#1b4d3e',
+        rating: payload.rating,
+        tag: payload.tag,
+        text: payload.text,
+        createdAt: new Date().toISOString(),
+        likes: 0,
+        likedBy: [],
+      };
+      setCommentsMap((prev) => ({
+        ...prev,
+        [animalId]: [localComment, ...(prev[animalId] || [])],
+      }));
+      setSelectedAnimal((prev) =>
+        prev
+          ? { ...prev, ratingCount: prev.ratingCount + 1, ratingSum: prev.ratingSum + payload.rating }
+          : null
+      );
+      setAnimals((prev) =>
+        prev.map((a) =>
+          (a._id || a.id) === animalId
+            ? { ...a, ratingCount: a.ratingCount + 1, ratingSum: a.ratingSum + payload.rating }
+            : a
+        )
+      );
+      showToast('Review added locally while server reconnects.', 'info');
+      return;
+    }
 
     try {
       const created = await commentsApi.create(animalId, payload);
@@ -337,6 +385,23 @@ export default function HomePage() {
   };
 
   const handleLikeAnimal = async (animalId: string) => {
+    if (animalId.startsWith('seed-')) {
+      const username = currentUser?.username || 'guest';
+      const toggleLocalLike = (animal: Animal): Animal => {
+        const currentLikedBy = animal.likedBy || [];
+        const alreadyLiked = currentLikedBy.includes(username);
+        const nextLikedBy = alreadyLiked
+          ? currentLikedBy.filter((u) => u !== username)
+          : Array.from(new Set([...currentLikedBy, username]));
+        const nextCount = alreadyLiked
+          ? Math.max(0, (animal.likeCount || 0) - 1)
+          : (animal.likeCount || 0) + 1;
+        return { ...animal, likeCount: nextCount, likedBy: nextLikedBy };
+      };
+      setSelectedAnimal((prev) => (prev ? toggleLocalLike(prev) : null));
+      setAnimals((prev) => prev.map((a) => ((a._id || a.id) === animalId ? toggleLocalLike(a) : a)));
+      return;
+    }
     try {
       const res = await animalsApi.likeAnimal(animalId);
       const username = currentUser?.username;
@@ -489,6 +554,32 @@ export default function HomePage() {
       />
 
       <main className="main-container">
+        {isOfflineMode && !loading && (
+          <div
+            role="status"
+            style={{
+              marginBottom: '20px',
+              padding: '12px 16px',
+              borderRadius: 'var(--radius-md)',
+              backgroundColor: 'var(--accent-amber-soft)',
+              border: '1px solid rgba(212, 137, 23, 0.3)',
+              color: 'var(--ink-primary)',
+              fontSize: '0.86rem',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span>
+              <strong>Showing the built-in species catalog.</strong> Live ratings and comments couldn&apos;t be loaded from the server right now.
+            </span>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => loadAnimals()}>
+              Retry
+            </button>
+          </div>
+        )}
         {/* Editorial Hero Spotlight */}
         {featuredAnimal && !searchTerm && activeCategory === 'All' && (
           <section className="hero-spotlight" aria-label="Featured species spotlight">
@@ -619,7 +710,11 @@ export default function HomePage() {
             </div>
 
             <div className="hero-media">
-              <img src={featuredAnimal.image} alt={featuredAnimal.name} />
+              <img
+                src={resolveAnimalImage(featuredAnimal)}
+                alt={featuredAnimal.name}
+                onError={(e) => handleAnimalImageError(e, featuredAnimal)}
+              />
               <div className="hero-media-scrim" />
               <div className="hero-media-footer">
                 <div className="hero-tags">
@@ -949,9 +1044,10 @@ export default function HomePage() {
                           onClick={() => handleOpenAnimal(linkedAnimal)}
                         >
                           <img
-                            src={linkedAnimal.image}
+                            src={resolveAnimalImage(linkedAnimal)}
                             alt={linkedAnimal.name}
                             className="feed-animal-thumb"
+                            onError={(e) => handleAnimalImageError(e, linkedAnimal)}
                           />
                           <span>{linkedAnimal.name}</span>
                           <ArrowRight size={13} />

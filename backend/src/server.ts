@@ -1,4 +1,4 @@
-﻿import express from 'express';
+import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import path from 'path';
@@ -26,8 +26,18 @@ app.use(express.urlencoded({ extended: true }));
 // Serve static public animal images
 app.use('/images', express.static(path.join(__dirname, '../../public/images')));
 
-// Connect to MongoDB Atlas, then auto-seed if empty
-connectDB().then(async () => {
+// Connect to MongoDB Atlas (retrying every 30s if it fails), then auto-seed if empty
+const connectWithRetry = async (): Promise<void> => {
+  const ok = await connectDB();
+  if (!ok) {
+    console.warn('MongoDB not connected - retrying in 30 seconds...');
+    setTimeout(connectWithRetry, 30000);
+    return;
+  }
+  await seedIfEmpty();
+};
+
+const seedIfEmpty = async () => {
   try {
     const count = await Animal.countDocuments();
     if (count === 0) {
@@ -40,12 +50,14 @@ connectDB().then(async () => {
   } catch (seedErr: any) {
     console.warn('âš ï¸  Auto-seed failed:', seedErr.message);
   }
-});
+};
+
+connectWithRetry();
 
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/animals', animalRoutes);
-app.use('/api/animals', ratingRoutes);
+app.use('/api', ratingRoutes);
 app.use('/api', commentRoutes);
 
 // Root Route

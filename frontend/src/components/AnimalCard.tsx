@@ -3,6 +3,7 @@
 import React from 'react';
 import { Animal, Comment } from '../types';
 import { Star, MessageSquare, MapPin, Heart, ArrowRight } from 'lucide-react';
+import { handleAnimalImageError, resolveAnimalImage } from '../data/fallbackAnimals';
 
 interface AnimalCardProps {
   animal: Animal;
@@ -45,7 +46,12 @@ export const AnimalCard: React.FC<AnimalCardProps> = ({ animal, comments, onClic
       aria-label={`View ${animal.name} details and community reviews`}
     >
       <div className="species-card-media">
-        <img src={animal.image} alt={animal.name} loading="lazy" />
+        <img
+          src={resolveAnimalImage(animal)}
+          alt={animal.name}
+          loading="lazy"
+          onError={(e) => handleAnimalImageError(e, animal)}
+        />
         <div className="species-card-scrim" />
 
         <div className="card-top-bar">

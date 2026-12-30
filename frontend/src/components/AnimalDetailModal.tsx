@@ -4,6 +4,7 @@ import React, { useState, useMemo } from 'react';
 import { Animal, Comment } from '../types';
 import { useAuth } from '../context/AuthContext';
 import confetti from 'canvas-confetti';
+import { handleAnimalImageError, resolveAnimalImage } from '../data/fallbackAnimals';
 import {
   Star,
   X,
@@ -182,7 +183,7 @@ export const AnimalDetailModal: React.FC<AnimalDetailModalProps> = ({
       <div className="modal-card modal-wide" onClick={(e) => e.stopPropagation()}>
         {/* Banner */}
         <div className="dossier-banner">
-          <img src={animal.image} alt={animal.name} />
+          <img src={resolveAnimalImage(animal)} alt={animal.name} onError={(e) => handleAnimalImageError(e, animal)} />
           <div className="dossier-banner-scrim" />
 
           <button
